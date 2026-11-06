@@ -22,6 +22,7 @@ Authenticates via **OAuth2 Device Code Flow** (no browser redirect needed), fetc
 - 🔔 Notification modes: None / Console (BEL + visual bell) / System (desktop) / Both
 - 🔄 Smart Background Polling & Sleep Mode — active chat messages poll every 3 s and chat list updates every 15 s. Polling auto-pauses when the terminal window is unfocused (blurred) or when you manually enter sleep mode via the `Esc` key.
 - 😊 Emoticon Auto-replacement — popular text emoticons (like `:)`, `:D`, `<3`) are automatically converted to Unicode emojis
+- 😀 Emoji Shortcodes — type `:name:` (e.g. `:smile:`, `:fire:`, `:+1:`) anywhere in a message; shortcodes are converted to the matching Unicode emoji when the message is sent (not live as you type), covering the full GitHub/Slack-style shortcode set
 - 🔍 Search History — search messages in the current chat (`Ctrl+F`) with literal/regexp components, recursively loading history in the background
 - 🔍 Chat Search & Open — press `Ctrl+P` to search chat titles, participants, and loaded messages, including chats outside the sidebar limit; open/start a 1:1 chat by entering a UPN/email
 - ⭐ Favourites — pin any chat to the top of the sidebar with `f`; favourites are sorted alphabetically and stay anchored regardless of activity

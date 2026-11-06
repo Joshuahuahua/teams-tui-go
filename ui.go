@@ -2298,6 +2298,7 @@ func (m Model) handleInputModeKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 		if content == "" {
 			return m, nil
 		}
+		content = replaceEmojiShortcodes(content)
 		m.app.InputMode = false
 		m.app.InputBuffer = ""
 		m.textarea.Reset()

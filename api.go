@@ -22,6 +22,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/kyokomi/emoji/v2"
 	"golang.org/x/net/html"
 )
 
@@ -936,6 +937,20 @@ func replaceEmoticons(s string) string {
 		s = strings.ReplaceAll(s, r.from, r.to)
 	}
 	return s
+}
+
+func init() {
+	// The library appends a padding space after every replaced emoji by
+	// default (for aligning terminal output); we don't want that in message
+	// text, so disable it.
+	emoji.ReplacePadding = ""
+}
+
+// replaceEmojiShortcodes replaces ":name:" style shortcodes (e.g. ":smile:", ":+1:")
+// with their Unicode emoji, using the full gemoji-style shortcode set from
+// github.com/kyokomi/emoji. Unknown shortcodes are left untouched.
+func replaceEmojiShortcodes(s string) string {
+	return emoji.Sprint(s)
 }
 
 // parseMentions scans content for "@DisplayName" patterns corresponding to the members list.

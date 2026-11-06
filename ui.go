@@ -350,6 +350,11 @@ type Model struct {
 	// would otherwise re-render the whole UI ten times a second while idle.
 	// The cache is shared via pointer because View() has a value receiver.
 	viewCache *viewCache
+
+	// pendingGoTopAt records when the chat-list "g" key (vim-style "gg") was
+	// last pressed, so a second "g" within the timeout jumps to the top of
+	// the chat list. Any other key resets it.
+	pendingGoTopAt time.Time
 }
 
 // viewCache memoizes the rendered UI between Update calls that cannot have
@@ -1826,6 +1831,24 @@ func (m Model) handleNormalModeKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 	case msg.Type == tea.KeyCtrlC || pressed(msg, k.Quit):
 		return m, tea.Quit
 
+	case pressed(msg, k.Top):
+		// vim-style "gg": only jumps to the top on the second press within
+		// the timeout window; a lone "g" just arms the sequence.
+		now := time.Now()
+		if !m.pendingGoTopAt.IsZero() && now.Sub(m.pendingGoTopAt) <= 600*time.Millisecond {
+			m.pendingGoTopAt = time.Time{}
+			if m.channelSelectedIndex < 0 && len(m.app.Chats) > 0 {
+				m.app.SelectedIndex = 0
+			}
+		} else {
+			m.pendingGoTopAt = now
+		}
+
+	case pressed(msg, k.Bottom):
+		if m.channelSelectedIndex < 0 && len(m.app.Chats) > 0 {
+			m.app.SelectedIndex = len(m.app.Chats) - 1
+		}
+
 	case pressed(msg, k.Next):
 		if m.channelSelectedIndex >= 0 {
 			// Channel section: wrap around at the bottom.
@@ -2118,6 +2141,10 @@ func (m Model) handleNormalModeKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 				}
 			}
 		}
+	}
+
+	if !pressed(msg, k.Top) {
+		m.pendingGoTopAt = time.Time{}
 	}
 
 	// If channel is selected, load its messages on any navigation change.
@@ -6291,6 +6318,8 @@ func (m Model) getHelpContentLines() []string {
 		{"Navigation", [][2]string{
 			{hk(n.Next), "Navigate list down (within section)"},
 			{hk(n.Prev), "Navigate list up (within section)"},
+			{hk(n.Top) + hk(n.Top), "Go to top of the chat list (press twice, vim-style \"gg\")"},
+			{hk(n.Bottom), "Go to bottom of the chat list"},
 			{hk(n.Section), "Switch between Chats & Channels"},
 			{hk(n.Messages), "Enter message selection mode"},
 			{hk(n.Compose), "Compose new message"},

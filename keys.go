@@ -41,6 +41,7 @@ type NormalKeys struct {
 	Notifications, Help, Compose, ChatSearch, Search        key.Binding
 	Sleep, Messages, Favourite, Presence, ChannelHide, Quit key.Binding
 	Actions, Bookmarks, Snooze, SnoozeMenu                  key.Binding
+	Top, Bottom                                              key.Binding
 }
 
 type ComposeKeys struct {
@@ -160,6 +161,8 @@ func DefaultKeyMap() KeyMap {
 			Bookmarks:     bind("b"),
 			Snooze:        bind("z"),
 			SnoozeMenu:    bind("Z"),
+			Top:           bind("g"),
+			Bottom:        bind("G"),
 		},
 		Compose: ComposeKeys{
 			Cancel:     bind("esc"),
@@ -375,6 +378,8 @@ func (k *KeyMap) slots(mode string) []keySlot {
 			{"bookmarks", "", &n.Bookmarks},
 			{"snooze", "", &n.Snooze},
 			{"snooze_menu", "", &n.SnoozeMenu},
+			{"top", "", &n.Top},
+			{"bottom", "", &n.Bottom},
 		}
 	case "compose":
 		c := &k.Compose

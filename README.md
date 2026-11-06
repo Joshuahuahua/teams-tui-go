@@ -439,6 +439,8 @@ If two actions in the same mode are given the same key, the one you set explicit
 | `snooze_menu`   | `Z`           | Open the snooze duration menu         |
 | `presence`      | `p`           | Chat presence                         |
 | `channel_hide`  | `h`           | Hide or unhide a channel              |
+| `top`           | `g`           | Go to top of the chat list (press twice, vim-style `gg`) |
+| `bottom`        | `G`           | Go to bottom of the chat list         |
 | `quit`          | `q`           | Quit (`ctrl+c` always quits too)      |
 
 ### compose

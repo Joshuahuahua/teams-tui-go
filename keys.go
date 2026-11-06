@@ -41,7 +41,7 @@ type NormalKeys struct {
 	Notifications, Help, Compose, ChatSearch, Search        key.Binding
 	Sleep, Messages, Favourite, Presence, ChannelHide, Quit key.Binding
 	Actions, Bookmarks, Snooze, SnoozeMenu                  key.Binding
-	Top, Bottom                                              key.Binding
+	Top, Bottom                                             key.Binding
 }
 
 type ComposeKeys struct {
@@ -55,7 +55,7 @@ type MentionKeys struct {
 type MessageKeys struct {
 	Close, Next, Prev, React, Yank, Delete, Editor key.Binding
 	Edit, Reply, YankURL, OpenURL, View            key.Binding
-	Presence, Profile, Bottom, Compose              key.Binding
+	Presence, Profile, Bottom, Compose             key.Binding
 }
 
 type MessageViewKeys struct {
@@ -284,15 +284,15 @@ func DefaultKeyMap() KeyMap {
 			Close:     bind("esc", "q"),
 		},
 		ChatActions: ChatActionsKeys{
-			Close:     bind("esc", "q"),
-			Next:      bind("j", "down"),
-			Prev:      bind("k", "up"),
-			Confirm:   bind("enter"),
-			Compose:   bind("i"),
-			Favourite: bind("f"),
-			Export:    bind("e"),
-			Artifacts: bind("t"),
-			Snooze:    bind("z"),
+			Close:      bind("esc", "q"),
+			Next:       bind("j", "down"),
+			Prev:       bind("k", "up"),
+			Confirm:    bind("enter"),
+			Compose:    bind("i"),
+			Favourite:  bind("f"),
+			Export:     bind("e"),
+			Artifacts:  bind("t"),
+			Snooze:     bind("z"),
 			SnoozeMenu: bind("Z"),
 		},
 		Artifacts: ArtifactsKeys{

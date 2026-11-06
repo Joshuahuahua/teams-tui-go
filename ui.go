@@ -5915,21 +5915,29 @@ func (m Model) renderMessagePopup(w, h int) string {
 		}
 	}
 
-	previewW := 0
+	// The preview renders as a full-width strip below the rest of the message
+	// details (rather than a side column), since most shared images are
+	// landscape and benefit from the extra horizontal room.
 	contentW := innerW
+	previewH := 0
 	if showImagePreview {
-		previewW = innerW * 45 / 100
-		if previewW < 15 {
-			previewW = 15
+		previewH = innerH * 40 / 100
+		if previewH < 8 {
+			previewH = 8
 		}
-		if previewW > innerW-25 {
-			previewW = innerW - 25
+		maxPreviewH := innerH - 8
+		if previewH > maxPreviewH {
+			previewH = maxPreviewH
 		}
-		if previewW >= 15 {
-			contentW = innerW - previewW - 2
-		} else {
+		if previewH < 8 {
 			showImagePreview = false
+			previewH = 0
 		}
+	}
+
+	textEstH := innerH
+	if showImagePreview {
+		textEstH = innerH - previewH
 	}
 
 	headerLines := []string{
@@ -6038,7 +6046,7 @@ func (m Model) renderMessagePopup(w, h int) string {
 		nonBodyH += len(reactionsLines) + 1
 	}
 
-	bodyMaxH := innerH - nonBodyH
+	bodyMaxH := textEstH - nonBodyH
 	if bodyMaxH < 4 {
 		bodyMaxH = 4
 	}
@@ -6104,7 +6112,7 @@ func (m Model) renderMessagePopup(w, h int) string {
 	}
 	statusFooterLines = append(statusFooterLines, footer)
 
-	contentH := innerH - len(statusFooterLines)
+	contentH := textEstH - len(statusFooterLines)
 	if contentH < 1 {
 		contentH = 1
 	}
@@ -6122,8 +6130,8 @@ func (m Model) renderMessagePopup(w, h int) string {
 	if showImagePreview {
 		var previewText string
 		borderColor := colDarkGray
-		innerPreviewW := previewW - 2
-		innerPreviewH := contentH - 2
+		innerPreviewW := innerW - 2
+		innerPreviewH := previewH - 2
 		if innerPreviewW < 1 {
 			innerPreviewW = 1
 		}
@@ -6154,20 +6162,14 @@ func (m Model) renderMessagePopup(w, h int) string {
 			}
 		}
 
-		rightPanelStr := lipgloss.NewStyle().
+		previewBoxStr := lipgloss.NewStyle().
 			Border(lipgloss.RoundedBorder()).
 			BorderForeground(borderColor).
-			Width(previewW).Height(contentH).
+			Width(innerPreviewW).Height(innerPreviewH).
 			Align(lipgloss.Center, lipgloss.Center).
 			Render(previewText)
 
-		leftPanelBodyStr := strings.Join(finalLines, "\n")
-		leftAndRight := lipgloss.JoinHorizontal(lipgloss.Top,
-			lipgloss.NewStyle().Width(contentW).Render(leftPanelBodyStr),
-			"  ",
-			rightPanelStr,
-		)
-		combinedContent = leftAndRight + "\n" + bottomBlock
+		combinedContent = strings.Join(finalLines, "\n") + "\n" + previewBoxStr + "\n" + bottomBlock
 	} else {
 		combinedContent = strings.Join(finalLines, "\n") + "\n" + bottomBlock
 	}

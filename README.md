@@ -472,6 +472,7 @@ Only these keys are commands. Everything else is typed into the message.
 | `close` | `esc`, `m` | Leave selection |
 | `next` | `j`, `down` | Newer message |
 | `prev` | `k`, `up` | Older message |
+| `bottom` | `G` | Jump to the newest message (bottom of the view) |
 | `react` | `r` | Open reactions |
 | `yank` | `y` | Copy the message |
 | `delete` | `d` | Delete your message |

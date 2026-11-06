@@ -2553,6 +2553,13 @@ func (m Model) handleMessageSelectionModeKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 			return m, loadMoreMessagesCmd(m.clientID, m.app.NextLink, m.activeConversationID(), false)
 		}
 
+	case pressed(msg, k.Bottom):
+		// Index 0 is the newest message, which renders at the bottom of the view.
+		if len(m.app.Messages) > 0 {
+			m.app.MessageSelectedIndex = 0
+		}
+		return m, nil
+
 	case pressed(msg, k.React):
 		m.app.ReactionMode = true
 		return m, nil
@@ -3279,8 +3286,9 @@ func (m Model) renderRightPanel(w, h int) string {
 			}
 		} else if m.app.MessageSelectionMode {
 			mk := m.app.Keys.Message
-			title = fmt.Sprintf("MESSAGE MODE (%s:nav, %s:react, %s:yank, %s:url, %s:open, %s:delete, %s:edit, %s:answer, %s:view, %s:editor, %s:presence, %s:profile, %s:exit)",
+			title = fmt.Sprintf("MESSAGE MODE (%s:nav, %s:bottom, %s:react, %s:yank, %s:url, %s:open, %s:delete, %s:edit, %s:answer, %s:view, %s:editor, %s:presence, %s:profile, %s:exit)",
 				slashKeys(mk.Next, mk.Prev),
+				FormatKeys(mk.Bottom, "/"),
 				FormatKeys(mk.React, "/"),
 				FormatKeys(mk.Yank, "/"),
 				FormatKeys(mk.YankURL, "/"),
@@ -6340,6 +6348,7 @@ func (m Model) getHelpContentLines() []string {
 		}},
 		{"Message Selection (" + hk(n.Messages) + ")", [][2]string{
 			{hk(msg.Next) + " / " + hk(msg.Prev), "Navigate messages"},
+			{hk(msg.Bottom), "Jump to the newest message (bottom of the view)"},
 			{hk(msg.View), "View message popup"},
 			{hk(msg.Yank), "Yank message to clipboard"},
 			{hk(msg.YankURL), "Extract URLs"},

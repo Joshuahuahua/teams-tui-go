@@ -22,8 +22,8 @@ Authenticates via **OAuth2 Device Code Flow** (no browser redirect needed), fetc
 - 🔔 Notification modes: None / Console (BEL + visual bell) / System (desktop) / Both
 - 🔄 Smart Background Polling & Sleep Mode — active chat messages poll every 3 s and chat list updates every 15 s. Polling auto-pauses when the terminal window is unfocused (blurred) or when you manually enter sleep mode via the `Esc` key.
 - 😊 Emoticon Auto-replacement — popular text emoticons (like `:)`, `:D`, `<3`) are automatically converted to Unicode emojis
-- 🔍 Search History — search messages in the current chat (`/`) with literal/regexp components, recursively loading history in the background
-- 🔍 Chat Search & Open — press `c` to search chat titles, participants, and loaded messages, including chats outside the sidebar limit; open/start a 1:1 chat by entering a UPN/email
+- 🔍 Search History — search messages in the current chat (`Ctrl+F`) with literal/regexp components, recursively loading history in the background
+- 🔍 Chat Search & Open — press `Ctrl+P` to search chat titles, participants, and loaded messages, including chats outside the sidebar limit; open/start a 1:1 chat by entering a UPN/email
 - ⭐ Favourites — pin any chat to the top of the sidebar with `f`; favourites are sorted alphabetically and stay anchored regardless of activity
 - 📑 Bookmarks — press `b` to filter the sidebar (unread, today, snoozed, favourites, 1:1, groups, meetings, …) without dropping chats from memory
 - 💤 Snooze — press `z` to hide a chat for a while (default 3 hours); `Z` opens a duration menu. Incoming messages still notify and wake the chat. Use the `z` bookmark (`bz`) to see snoozed chats.
@@ -428,8 +428,8 @@ If two actions in the same mode are given the same key, the one you set explicit
 | `notifications` | `n`           | Cycle notification mode               |
 | `help`          | `?`           | Open help                             |
 | `compose`       | `i`           | Compose                               |
-| `chat_search`   | `c`           | Search chats and loaded messages      |
-| `search`        | `/`           | Search history                        |
+| `chat_search`   | `ctrl+p`      | Search chats and loaded messages      |
+| `search`        | `ctrl+f`      | Search history                        |
 | `sleep`         | `esc`         | Clear highlights, or enter sleep mode |
 | `messages`      | `m`, `enter`  | Select a message                      |
 | `favourite`     | `f`           | Toggle favourite                      |

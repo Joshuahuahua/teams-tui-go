@@ -94,14 +94,14 @@ Go-based terminal UI application for Microsoft Teams. Authenticates via OAuth2 D
   - Navigating back to a chat/channel or refocusing the window instantly wakes up the polling and pulls the latest messages.
 - Background tasks issued as Bubble Tea `Cmd` functions returning typed messages (`MsgChatsLoaded`, `MsgMessagesLoaded`, `MsgTick`, `MsgSendDone`)
 - **Search Architecture**:
-  - Activated by `/` in normal mode, which opens a fullscreen-budgeted modal overlay popup (`SearchPopupMode`) so the main chat view remains responsive.
+  - Activated by `Ctrl+F` in normal mode, which opens a fullscreen-budgeted modal overlay popup (`SearchPopupMode`) so the main chat view remains responsive.
   - Pressing `Enter` in the search textinput submits the query, focuses the results navigation list, and triggers background recursive loading of older messages directly into a separate `HistoryMessages` cache (updating `HistoryNextLink`) using an `IsSearch` flag to separate background loads from main chat lists.
   - Queries use the shared component grammar in `search_query.go` (literal or regexp tokens, `from:`/`in:`/`is:`/`has:`/`after:` fields). Matching messages include a surrounding context window (`search_context_limit`, default 3), are deduplicated, sorted chronologically, and drawn with gap indicators (`─── [gap in history] ───`).
   - In navigation mode, `j`/`k` scroll results, `y` yanks the selected message body, `u` extracts/selection-copies URLs, and `g` jumps to the selected message in the normal chat view (merging paged search history and setting selection/scrolling focus).
   - History cache, query, selected result index, and viewport scroll offsets are fully preserved and persisted *per chat* on close/reopen, avoiding redundant downloads and maintaining independent search states when switching between chats.
   - Main chat viewport offsets and snap-to-bottom values are preserved and restored cleanly when entering and exiting search popup mode.
 - **Chat Search & Open Popup**:
-  - Activated by `c` in normal mode (`UserSearchPopupMode`). The first open asynchronously pages every Graph chat into `Model.searchChatInventory`. This inventory is session-only and must not enter `latestChats`, `stableChatOrder`, SQLite, or the visible sidebar until a selected result is opened.
+  - Activated by `Ctrl+P` in normal mode (`UserSearchPopupMode`). The first open asynchronously pages every Graph chat into `Model.searchChatInventory`. This inventory is session-only and must not enter `latestChats`, `stableChatOrder`, SQLite, or the visible sidebar until a selected result is opened.
   - Free components support literal substring or regexp matching: components are ANDed in any order and arbitrary character-subsequence matching is not allowed (`search_query.go`).
   - Results are separate sections: title/topic (`UserSearchLocalResults`), members (`UserSearchMemberResults`), loaded messages (`UserSearchMessageResults`), then channels. Message text must never promote a chat into a chat-name/member section.
   - Asynchronous inventory responses preserve the highlighted result by `userSearchItemKey`; never retain only its old numeric result index across a rebuild.

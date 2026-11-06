@@ -508,11 +508,11 @@ Only these keys are commands. Everything else is typed into the message.
 | --- | --- | --- |
 | `close` | `esc`, `r` | Close the picker |
 | `like` | `1` | 👍 |
-| `heart` | `2` | 💛 |
-| `laugh` | `3` | 😆 |
+| `heart` | `2` | ❤️ |
+| `laugh` | `3` | 😂 |
 | `surprised` | `4` | 😮 |
-| `sad` | `5` | 💀 |
-| `angry` | `6` | 💥 |
+| `sad` | `5` | 😢 |
+| `angry` | `6` | 😡 |
 
 ### delete_confirm
 

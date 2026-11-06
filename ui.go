@@ -4143,7 +4143,7 @@ func (m Model) renderStatusBar(w int) string {
 		)
 	}
 	if m.app.ReactionMode {
-		text := fmt.Sprintf("REACT: %s:👍 %s:💛 %s:😆 %s:😮 %s:💀 %s:💥 (%s:cancel)",
+		text := fmt.Sprintf("REACT: %s:👍 %s:❤️ %s:😂 %s:😮 %s:😢 %s:😡 (%s:cancel)",
 			FormatKeys(m.app.Keys.Reaction.Like, "/"),
 			FormatKeys(m.app.Keys.Reaction.Heart, "/"),
 			FormatKeys(m.app.Keys.Reaction.Laugh, "/"),
@@ -4545,15 +4545,15 @@ func reactionEmoji(t string) string {
 	case "like", "👍":
 		return "👍"
 	case "heart", "❤️":
-		return "💛"
+		return "❤️"
 	case "laugh", "😂":
-		return "😆"
+		return "😂"
 	case "surprised", "😮":
 		return "😮"
 	case "sad", "😢":
-		return "💀"
+		return "😢"
 	case "angry", "😡":
-		return "💥"
+		return "😡"
 	default:
 		return t
 	}
@@ -6420,11 +6420,11 @@ func (m Model) getHelpContentLines() []string {
 		}},
 		{"Reactions (" + hk(msg.React) + ")", [][2]string{
 			{hk(react.Like), "👍 like"},
-			{hk(react.Heart), "💛 heart"},
-			{hk(react.Laugh), "😆 laugh"},
+			{hk(react.Heart), "❤️ heart"},
+			{hk(react.Laugh), "😂 laugh"},
 			{hk(react.Surprised), "😮 surprised"},
-			{hk(react.Sad), "💀 sad"},
-			{hk(react.Angry), "💥 angry"},
+			{hk(react.Sad), "😢 sad"},
+			{hk(react.Angry), "😡 angry"},
 			{hk(react.Close), "Cancel"},
 		}},
 		{"Delete Confirm", [][2]string{

@@ -946,11 +946,31 @@ func init() {
 	emoji.ReplacePadding = ""
 }
 
+// emojiShortcodeRe matches ":word:" style shortcodes, e.g. ":smile:" or ":+1:".
+var emojiShortcodeRe = regexp.MustCompile(`:[a-zA-Z0-9_+-]+:`)
+
+// teamsEmojiAliases maps shortcodes from Microsoft Teams' own emoji picker
+// that don't match the gemoji/GitHub-style names github.com/kyokomi/emoji
+// knows about, to the equivalent canonical gemoji shortcode name, so
+// messages composed to match what Teams calls an emoji still resolve to the
+// right Unicode character.
+var teamsEmojiAliases = map[string]string{
+	"splat":       "splatter",       // Teams' name for :splatter:
+	"daydreaming": "face_in_clouds", // Teams' name for :face_in_clouds:
+}
+
 // replaceEmojiShortcodes replaces ":name:" style shortcodes (e.g. ":smile:", ":+1:")
 // with their Unicode emoji, using the full gemoji-style shortcode set from
-// github.com/kyokomi/emoji. Unknown shortcodes are left untouched.
+// github.com/kyokomi/emoji, plus teamsEmojiAliases for Teams-specific names
+// that differ from the gemoji convention. Unknown shortcodes are left untouched.
 func replaceEmojiShortcodes(s string) string {
-	return emoji.Sprint(s)
+	return emojiShortcodeRe.ReplaceAllStringFunc(s, func(match string) string {
+		name := strings.ToLower(strings.Trim(match, ":"))
+		if canonical, ok := teamsEmojiAliases[name]; ok {
+			match = ":" + canonical + ":"
+		}
+		return emoji.Emojize(match)
+	})
 }
 
 // parseMentions scans content for "@DisplayName" patterns corresponding to the members list.

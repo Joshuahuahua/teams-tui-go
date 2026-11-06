@@ -482,8 +482,9 @@ Only these keys are commands. Everything else is typed into the message.
 | `yank_url` | `u` | Copy a URL |
 | `open_url` | `o` | Open a URL |
 | `view` | `v` | Open the message popup |
+| `compose` | `i` | Compose a new message |
 | `presence` | `p` | Sender presence |
-| `profile` | `i` | Sender profile |
+| `profile` | `K` | Sender profile |
 
 ### message_view
 

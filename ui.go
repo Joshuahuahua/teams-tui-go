@@ -2560,6 +2560,10 @@ func (m Model) handleMessageSelectionModeKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 		}
 		return m, nil
 
+	case pressed(msg, k.Compose):
+		m.app.MessageSelectionMode = false
+		return m.startCompose()
+
 	case pressed(msg, k.React):
 		m.app.ReactionMode = true
 		return m, nil
@@ -3286,7 +3290,7 @@ func (m Model) renderRightPanel(w, h int) string {
 			}
 		} else if m.app.MessageSelectionMode {
 			mk := m.app.Keys.Message
-			title = fmt.Sprintf("MESSAGE MODE (%s:nav, %s:bottom, %s:react, %s:yank, %s:url, %s:open, %s:delete, %s:edit, %s:answer, %s:view, %s:editor, %s:presence, %s:profile, %s:exit)",
+			title = fmt.Sprintf("MESSAGE MODE (%s:nav, %s:bottom, %s:react, %s:yank, %s:url, %s:open, %s:delete, %s:edit, %s:answer, %s:view, %s:editor, %s:compose, %s:presence, %s:profile, %s:exit)",
 				slashKeys(mk.Next, mk.Prev),
 				FormatKeys(mk.Bottom, "/"),
 				FormatKeys(mk.React, "/"),
@@ -3298,6 +3302,7 @@ func (m Model) renderRightPanel(w, h int) string {
 				FormatKeys(mk.Reply, "/"),
 				FormatKeys(mk.View, "/"),
 				FormatKeys(mk.Editor, "/"),
+				FormatKeys(mk.Compose, "/"),
 				FormatKeys(mk.Presence, "/"),
 				FormatKeys(mk.Profile, "/"),
 				FormatKeys(mk.Close, "/"),
@@ -6358,6 +6363,7 @@ func (m Model) getHelpContentLines() []string {
 			{hk(msg.Delete), "Delete message"},
 			{hk(msg.Edit), "Edit message"},
 			{hk(msg.Editor), "Open message in external editor"},
+			{hk(msg.Compose), "Compose a new message"},
 			{hk(msg.Presence), "Presence status (feature: presence_enabled)"},
 			{hk(msg.Profile), "User profile info (feature: user_profile_enabled)"},
 			{hk(msg.Close), "Exit selection mode"},

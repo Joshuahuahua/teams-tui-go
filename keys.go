@@ -55,7 +55,7 @@ type MentionKeys struct {
 type MessageKeys struct {
 	Close, Next, Prev, React, Yank, Delete, Editor key.Binding
 	Edit, Reply, YankURL, OpenURL, View            key.Binding
-	Presence, Profile, Bottom                      key.Binding
+	Presence, Profile, Bottom, Compose              key.Binding
 }
 
 type MessageViewKeys struct {
@@ -192,8 +192,9 @@ func DefaultKeyMap() KeyMap {
 			OpenURL:  bind("o"),
 			View:     bind("v"),
 			Presence: bind("p"),
-			Profile:  bind("i"),
+			Profile:  bind("K"),
 			Bottom:   bind("G"),
+			Compose:  bind("i"),
 		},
 		MessageView: MessageViewKeys{
 			Close:       bind("esc", "q", "v"),
@@ -418,6 +419,7 @@ func (k *KeyMap) slots(mode string) []keySlot {
 			{"presence", "", &c.Presence},
 			{"profile", "", &c.Profile},
 			{"bottom", "", &c.Bottom},
+			{"compose", "", &c.Compose},
 		}
 	case "message_view":
 		c := &k.MessageView

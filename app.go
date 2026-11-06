@@ -81,24 +81,29 @@ type FeatureFlags struct {
 
 // App holds all runtime state for the Teams TUI application.
 type App struct {
-	Chats                       []Chat
-	Status                      string
-	SearchStatus                string
-	SelectedIndex               int
-	CurrentUserName             *string
-	CurrentUserID               string // used for markChatRead
-	Messages                    []Message
-	LoadingMessages             bool
-	SearchLoadingMessages       bool
-	InputMode                   bool
-	InputBuffer                 string
-	ScrollOffset                int
-	MaxScroll                   int
-	ChatScrollOffset            int
-	ChannelScrollOffset         int
-	SnapToBottom                bool
-	MessageSelectedIndex        int
-	MessageSelectionMode        bool
+	Chats                 []Chat
+	Status                string
+	SearchStatus          string
+	SelectedIndex         int
+	CurrentUserName       *string
+	CurrentUserID         string // used for markChatRead
+	Messages              []Message
+	LoadingMessages       bool
+	SearchLoadingMessages bool
+	InputMode             bool
+	InputBuffer           string
+	ScrollOffset          int
+	MaxScroll             int
+	ChatScrollOffset      int
+	ChannelScrollOffset   int
+	SnapToBottom          bool
+	MessageSelectedIndex  int
+	MessageSelectionMode  bool
+	// ReturnToMessageSelection is set when compose/reply/edit was entered
+	// from message selection mode, so Send/Cancel can put the user back
+	// into message selection mode instead of leaving them on the plain
+	// chat view.
+	ReturnToMessageSelection    bool
 	MessagePopupMode            bool
 	MessagePopupScrollOffset    int
 	ReactionMode                bool

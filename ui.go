@@ -2262,6 +2262,12 @@ func (m Model) handleInputModeKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 		m.app.ReplyToMessage = nil
 		m.app.ChannelReplyToID = ""
 		m.textarea.Reset()
+		if m.app.ReturnToMessageSelection {
+			m.app.ReturnToMessageSelection = false
+			if len(m.app.Messages) > 0 {
+				m.app.MessageSelectionMode = true
+			}
+		}
 		return m, nil
 
 	case pressed(msg, k.Clear):
@@ -2309,6 +2315,12 @@ func (m Model) handleInputModeKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 		m.app.InputMode = false
 		m.app.InputBuffer = ""
 		m.textarea.Reset()
+		if m.app.ReturnToMessageSelection {
+			m.app.ReturnToMessageSelection = false
+			if len(m.app.Messages) > 0 {
+				m.app.MessageSelectionMode = true
+			}
+		}
 
 		images := m.app.ComposedImages
 		m.app.ComposedImages = nil
@@ -2570,6 +2582,7 @@ func (m Model) handleMessageSelectionModeKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 
 	case pressed(msg, k.Compose):
 		m.app.MessageSelectionMode = false
+		m.app.ReturnToMessageSelection = true
 		return m.startCompose()
 
 	case pressed(msg, k.React):
@@ -2622,6 +2635,7 @@ func (m Model) handleMessageSelectionModeKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 			msgObj := m.app.Messages[m.app.MessageSelectedIndex]
 			if m.isOwn(msgObj) {
 				m.app.MessageSelectionMode = false
+				m.app.ReturnToMessageSelection = true
 				m.beginEditingMessage(msgObj)
 				return m, m.textarea.Focus()
 			} else {
@@ -2634,6 +2648,7 @@ func (m Model) handleMessageSelectionModeKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 		if m.app.MessageSelectedIndex < len(m.app.Messages) {
 			msgObj := m.app.Messages[m.app.MessageSelectedIndex]
 			m.app.MessageSelectionMode = false
+			m.app.ReturnToMessageSelection = true
 			m.app.InputMode = true
 			m.textarea.Reset()
 			if m.activeChannelEntry() != nil {

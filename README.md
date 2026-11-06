@@ -469,7 +469,7 @@ Only these keys are commands. Everything else is typed into the message.
 
 | Action | Default keys | What it does |
 | --- | --- | --- |
-| `close` | `esc`, `m` | Leave selection |
+| `close` | `esc`, `m`, `q` | Leave selection |
 | `next` | `j`, `down` | Newer message |
 | `prev` | `k`, `up` | Older message |
 | `bottom` | `G` | Jump to the newest message (bottom of the view) |

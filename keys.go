@@ -179,7 +179,7 @@ func DefaultKeyMap() KeyMap {
 			Confirm: bind("enter"),
 		},
 		Message: MessageKeys{
-			Close:    bind("esc", "m"),
+			Close:    bind("esc", "m", "q"),
 			Next:     bind("j", "down"),
 			Prev:     bind("k", "up"),
 			React:    bind("r"),

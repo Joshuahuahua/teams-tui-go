@@ -151,7 +151,7 @@ func DefaultKeyMap() KeyMap {
 			ChatSearch:    bind("c"),
 			Search:        bind("/"),
 			Sleep:         bind("esc"),
-			Messages:      bind("m"),
+			Messages:      bind("m", "enter"),
 			Favourite:     bind("f"),
 			Presence:      bind("p"),
 			ChannelHide:   bind("h"),

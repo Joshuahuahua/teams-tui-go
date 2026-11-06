@@ -431,7 +431,7 @@ If two actions in the same mode are given the same key, the one you set explicit
 | `chat_search`   | `c`           | Search chats and loaded messages      |
 | `search`        | `/`           | Search history                        |
 | `sleep`         | `esc`         | Clear highlights, or enter sleep mode |
-| `messages`      | `m`           | Select a message                      |
+| `messages`      | `m`, `enter`  | Select a message                      |
 | `favourite`     | `f`           | Toggle favourite                      |
 | `actions`       | `a`           | Open chat actions popup               |
 | `bookmarks`     | `b`           | Filter the sidebar with a bookmark    |

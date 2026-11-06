@@ -2264,6 +2264,13 @@ func (m Model) handleInputModeKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 		m.textarea.Reset()
 		return m, nil
 
+	case pressed(msg, k.Clear):
+		// Clears the typed text only; stays in compose mode (unlike Cancel,
+		// which also leaves compose and drops any reply/edit context).
+		m.textarea.Reset()
+		m.app.InputBuffer = ""
+		return m, nil
+
 	case pressed(msg, k.Editor):
 		editorCmd := m.app.ExternalEditor
 		if editorCmd == "" {
@@ -6408,6 +6415,7 @@ func (m Model) getHelpContentLines() []string {
 			{hk(compose.PasteImage), "Paste image from clipboard"},
 			{hk(compose.Attach), "Browse and attach file (feature: file_upload_enabled)"},
 			{hk(compose.Editor), "Compose/edit in external editor (e.g. vim)"},
+			{hk(compose.Clear), "Clear the typed text (stays in compose)"},
 			{hk(compose.Cancel), "Cancel composing"},
 		}},
 		{"Reactions (" + hk(msg.React) + ")", [][2]string{

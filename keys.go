@@ -46,6 +46,7 @@ type NormalKeys struct {
 
 type ComposeKeys struct {
 	Cancel, Send, Newline, Editor, Attach, PasteImage key.Binding
+	Clear                                             key.Binding
 }
 
 type MentionKeys struct {
@@ -171,6 +172,7 @@ func DefaultKeyMap() KeyMap {
 			Editor:     bind("ctrl+g"),
 			Attach:     bind("ctrl+f"),
 			PasteImage: bind("ctrl+v", "ctrl+shift+v", "ctrl+V"),
+			Clear:      bind("ctrl+c"),
 		},
 		Mention: MentionKeys{
 			Cancel:  bind("esc"),
@@ -392,6 +394,7 @@ func (k *KeyMap) slots(mode string) []keySlot {
 			{"editor", "", &c.Editor},
 			{"attach", "", &c.Attach},
 			{"paste_image", "", &c.PasteImage},
+			{"clear", "", &c.Clear},
 		}
 	case "mention":
 		c := &k.Mention

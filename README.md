@@ -456,6 +456,7 @@ Only these keys are commands. Everything else is typed into the message.
 | `editor` | `ctrl+g` | External editor |
 | `attach` | `ctrl+f` | Attach a file |
 | `paste_image` | `ctrl+v`, `ctrl+shift+v` | Paste a clipboard image |
+| `clear` | `ctrl+c` | Clear the typed text (stays in compose) |
 
 ### mention
 

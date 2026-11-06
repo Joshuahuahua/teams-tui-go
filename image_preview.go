@@ -1,16 +1,13 @@
 package main
 
 import (
-	"bytes"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"fmt"
 	"image"
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
-	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -90,119 +87,96 @@ func downloadPreviewCmd(clientID, fileURL, destPath string) tea.Cmd {
 	}
 }
 
-// kittyImageSequence generates the escape sequence to draw a high-quality centered image using Kitty Graphics Protocol.
-func kittyImageSequence(filePath string, x, y, cols, rows int) string {
+// renderImagePreview decodes the image at filePath and renders it as a block of
+// terminal text using half-block characters ("▀") with 24-bit truecolor ANSI
+// escapes. Two source pixel rows are packed into each terminal row (foreground
+// = top pixel, background = bottom pixel), giving roughly square-looking output
+// at normal font aspect ratios.
+//
+// This only relies on plain text + SGR truecolor codes, so it renders correctly
+// in any truecolor terminal (including Alacritty), unlike protocols such as
+// Kitty graphics or Sixel which Alacritty does not implement.
+func renderImagePreview(filePath string, cols, rows int) ([]string, error) {
+	if cols < 1 {
+		cols = 1
+	}
+	if rows < 1 {
+		rows = 1
+	}
+
 	file, err := os.Open(filePath)
 	if err != nil {
-		return ""
+		return nil, err
 	}
 	img, _, err := image.Decode(file)
 	file.Close()
 	if err != nil {
-		return ""
+		return nil, err
 	}
 
 	bounds := img.Bounds()
 	origW := bounds.Dx()
 	origH := bounds.Dy()
+	if origW < 1 || origH < 1 {
+		return nil, fmt.Errorf("image has zero dimensions")
+	}
 
-	// 1. Get exact cell size in pixels
-	cellW, cellH := getCellSize()
+	// Each terminal row packs two source pixel rows via the half-block trick.
+	targetPixelH := rows * 2
 
-	// 2. Compute maximum available pixel dimensions
-	maxPixelW := cols * cellW
-	maxPixelH := rows * cellH
-
-	// 3. Scale original dimensions to fit within maximum pixel bounds
-	scaleX := float64(maxPixelW) / float64(origW)
-	scaleY := float64(maxPixelH) / float64(origH)
+	// Preserve aspect ratio within the cols x targetPixelH box, accounting for
+	// the fact that terminal cells are roughly twice as tall as they are wide.
+	const fontAspect = 0.5 // width/height ratio of a single terminal cell
+	scaleX := float64(cols) / float64(origW)
+	scaleY := float64(targetPixelH) / float64(origH) * fontAspect
 	scale := scaleX
 	if scaleY < scale {
 		scale = scaleY
 	}
 
-	newPixelW := int(float64(origW) * scale)
-	newPixelH := int(float64(origH) * scale)
-	if newPixelW < 1 {
-		newPixelW = 1
+	newW := int(float64(origW) * scale)
+	newH := int(float64(origH) * scale / fontAspect)
+	if newW < 1 {
+		newW = 1
 	}
-	if newPixelH < 1 {
-		newPixelH = 1
+	if newH < 1 {
+		newH = 1
 	}
-
-	// 4. Calculate cell columns and rows occupied by the new pixel dimensions
-	c := int(float64(newPixelW)/float64(cellW) + 0.5)
-	r := int(float64(newPixelH)/float64(cellH) + 0.5)
-	if c < 1 {
-		c = 1
+	if newW > cols {
+		newW = cols
 	}
-	if r < 1 {
-		r = 1
+	if newH > targetPixelH {
+		newH = targetPixelH
 	}
-	if c > cols {
-		c = cols
-	}
-	if r > rows {
-		r = rows
+	if newH%2 != 0 {
+		newH++
 	}
 
-	// 5. Center the image inside the border box
-	padX := (cols - c) / 2
-	padY := (rows - r) / 2
-	targetX := x + padX
-	targetY := y + padY
+	resized := resize.Resize(uint(newW), uint(newH), img, resize.Lanczos3)
 
-	// 6. Resample the image client-side to the exact target pixels using high-quality Lanczos3
-	resizedImg := resize.Resize(uint(newPixelW), uint(newPixelH), img, resize.Lanczos3)
-
-	// 7. Encode as PNG
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, resizedImg); err != nil {
-		return ""
-	}
-	pngBytes := buf.Bytes()
-	encoded := base64.StdEncoding.EncodeToString(pngBytes)
-
+	lines := make([]string, 0, newH/2)
 	var sb strings.Builder
-	sb.WriteString(fmt.Sprintf("\x1b[s\x1b[%d;%dH", targetY+1, targetX+1))
-
-	const chunkSize = 4096
-	totalLen := len(encoded)
-
-	for i := 0; i < totalLen; i += chunkSize {
-		end := i + chunkSize
-		mVal := 1
-		if end >= totalLen {
-			end = totalLen
-			mVal = 0
+	for y := 0; y < newH; y += 2 {
+		sb.Reset()
+		for x := 0; x < newW; x++ {
+			tr, tg, tb, _ := resized.At(x, y).RGBA()
+			br, bg, bb, _ := resized.At(x, y+1).RGBA()
+			fmt.Fprintf(&sb, "\x1b[38;2;%d;%d;%dm\x1b[48;2;%d;%d;%dm▀",
+				tr>>8, tg>>8, tb>>8, br>>8, bg>>8, bb>>8)
 		}
-
-		chunk := encoded[i:end]
-		if i == 0 {
-			sb.WriteString(fmt.Sprintf("\x1b_Ga=T,f=100,m=%d,c=%d,r=%d;%s\x1b\\", mVal, c, r, chunk))
-		} else {
-			sb.WriteString(fmt.Sprintf("\x1b_Gm=%d;%s\x1b\\", mVal, chunk))
-		}
+		sb.WriteString("\x1b[0m")
+		lines = append(lines, sb.String())
 	}
 
-	sb.WriteString("\x1b[u")
-	return sb.String()
+	return lines, nil
 }
 
-// clearKittyImagesCmd returns a Bubble Tea command to clear all displayed Kitty images.
-func clearKittyImagesCmd() tea.Cmd {
-	return func() tea.Msg {
-		os.Stdout.Write([]byte("\x1b_Ga=d,d=a\x1b\\"))
-		return nil
-	}
-}
-
-// previewImage is used by the CLI subcommand "preview-image"
+// previewImage is used by the CLI subcommand "preview-image".
 func previewImage(path string) {
-	seq := kittyImageSequence(path, 0, 0, 80, 24)
-	if seq != "" {
-		fmt.Printf("\x1b_Ga=d,d=a\x1b\\%s\n", seq)
+	lines, err := renderImagePreview(path, 80, 24)
+	if err != nil {
+		fmt.Println("Failed to render preview:", err)
+		return
 	}
-	fmt.Println("Image preview loaded (Kitty Graphics Protocol). Press Enter to exit...")
-	_, _ = os.Stdin.Read(make([]byte, 1))
+	fmt.Println(strings.Join(lines, "\n"))
 }

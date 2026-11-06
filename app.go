@@ -175,6 +175,10 @@ type App struct {
 	AttachmentSelectedIndex int
 	AttachmentCursorMode    bool // true when navigating attachments inside the v popup
 
+	// ── Rendered terminal image preview cache (half-block ANSI art) ──
+	PreviewRenderKey   string   // cache key: file path + "WxH"
+	PreviewRenderLines []string // rendered lines for PreviewRenderKey
+
 	// ── Teams channels data (Feature: teams_channels_enabled) ───────────
 	TeamsData             []TeamWithChannels // cached joined teams + channels; populated at startup
 	TeamsDataLoading      bool

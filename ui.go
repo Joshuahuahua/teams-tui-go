@@ -2403,12 +2403,12 @@ func (m Model) handleMessagePopupKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 		var cmd tea.Cmd
 		if m.app.AttachmentCursorMode {
 			m.app.AttachmentCursorMode = false
-			cmd = clearKittyImagesCmd()
+			cmd = nil
 		} else {
 			m.app.MessagePopupMode = false
 			m.app.AttachmentCursorMode = false
 			m.app.SetMessagePopupStatus("", 0)
-			cmd = clearKittyImagesCmd()
+			cmd = nil
 		}
 		return m, cmd
 
@@ -2434,7 +2434,7 @@ func (m Model) handleMessagePopupKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 		m.app.MessagePopupMode = false
 		m.app.AttachmentCursorMode = false
 		m.app.SetMessagePopupStatus("", 0)
-		return m, clearKittyImagesCmd()
+		return m, nil
 
 	case pressed(msg, k.Download):
 		if m.app.AttachmentCursorMode {
@@ -2451,7 +2451,7 @@ func (m Model) handleMessagePopupKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 				if m.app.AttachmentCursorMode {
 					cmd = m.checkAndTriggerPreviewDownload()
 				} else {
-					cmd = clearKittyImagesCmd()
+					cmd = nil
 				}
 			}
 		}
@@ -2471,7 +2471,7 @@ func (m Model) handleMessagePopupKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 			m.app.MessageSelectedIndex--
 			m.app.MessagePopupScrollOffset = 0
 			m.app.AttachmentSelectedIndex = 0
-			return m, clearKittyImagesCmd()
+			return m, nil
 		}
 
 	case pressed(msg, k.Prev):
@@ -2485,15 +2485,12 @@ func (m Model) handleMessagePopupKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 			m.app.MessageSelectedIndex++
 			m.app.MessagePopupScrollOffset = 0
 			m.app.AttachmentSelectedIndex = 0
-			return m, clearKittyImagesCmd()
+			return m, nil
 		} else if m.app.NextLink != "" && !m.app.LoadingMessages {
 			// Already at the oldest loaded message — fetch the next page.
 			m.app.SetLoadingMessages(true)
 			m.app.MessagePopupScrollOffset = 0
-			return m, tea.Batch(
-				loadMoreMessagesCmd(m.clientID, m.app.NextLink, m.activeConversationID(), false),
-				clearKittyImagesCmd(),
-			)
+			return m, loadMoreMessagesCmd(m.clientID, m.app.NextLink, m.activeConversationID(), false)
 		}
 
 	case pressed(msg, k.PageDown):
@@ -3215,64 +3212,7 @@ func (m Model) renderView() string {
 		result = mainView
 	}
 
-	var kittySeq string
-	if m.app.MessagePopupMode && m.app.Features.FilePreviewInTerminal && m.app.AttachmentCursorMode {
-		if m.app.MessageSelectedIndex >= 0 && m.app.MessageSelectedIndex < len(m.app.Messages) {
-			msgObj := m.app.Messages[m.app.MessageSelectedIndex]
-			vAtts := viewableAttachments(msgObj)
-			if m.app.AttachmentSelectedIndex >= 0 && m.app.AttachmentSelectedIndex < len(vAtts) {
-				att := vAtts[m.app.AttachmentSelectedIndex]
-				if isImageAttachment(att) {
-					if cp, err := getAttachmentCachePath(att); err == nil {
-						if _, err := os.Stat(cp); err == nil {
-							popupW := m.width * 85 / 100
-							popupH := m.height * 80 / 100
-							if popupW < 40 {
-								popupW = 40
-							}
-							if popupH < 10 {
-								popupH = 10
-							}
-
-							popupX := (m.width - popupW) / 2
-							popupY := (m.height - popupH) / 2
-
-							innerW := popupW - 6
-							innerH := popupH - 4
-							if innerW < 10 {
-								innerW = 10
-							}
-							if innerH < 4 {
-								innerH = 4
-							}
-
-							previewW := innerW * 45 / 100
-							if previewW < 15 {
-								previewW = 15
-							}
-							if previewW > innerW-25 {
-								previewW = innerW - 25
-							}
-
-							if previewW >= 15 {
-								leftW := innerW - previewW - 2
-								rightPanelX := popupX + 3 + leftW + 2
-								imgX := rightPanelX + 1
-								imgY := popupY + 3
-								imgW := previewW - 2
-								imgH := (innerH - 1) - 2 // targetH - 2
-
-								// Clear all, then draw image
-								kittySeq = "\x1b_Ga=d,d=a\x1b\\" + kittyImageSequence(cp, imgX, imgY, imgW, imgH)
-							}
-						}
-					}
-				}
-			}
-		}
-	}
-
-	return result + kittySeq
+	return result
 }
 
 // renderRightPanel renders the messages panel (with optional input area).
@@ -5954,6 +5894,7 @@ func (m Model) renderMessagePopup(w, h int) string {
 
 	var showImagePreview bool
 	var previewDownloading bool
+	var previewCachePath string
 
 	if m.app.Features.FilePreviewInTerminal && m.app.AttachmentCursorMode {
 		if m.app.MessageSelectedIndex >= 0 && m.app.MessageSelectedIndex < len(m.app.Messages) {
@@ -5964,6 +5905,7 @@ func (m Model) renderMessagePopup(w, h int) string {
 				if isImageAttachment(att) {
 					showImagePreview = true
 					if cp, err := getAttachmentCachePath(att); err == nil {
+						previewCachePath = cp
 						if _, err := os.Stat(cp); err != nil {
 							previewDownloading = true
 						}
@@ -6180,10 +6122,36 @@ func (m Model) renderMessagePopup(w, h int) string {
 	if showImagePreview {
 		var previewText string
 		borderColor := colDarkGray
+		innerPreviewW := previewW - 2
+		innerPreviewH := contentH - 2
+		if innerPreviewW < 1 {
+			innerPreviewW = 1
+		}
+		if innerPreviewH < 1 {
+			innerPreviewH = 1
+		}
+
 		if previewDownloading {
 			previewText = "\n⏳ Loading preview..."
-		} else {
-			borderColor = colGreen
+		} else if previewCachePath != "" {
+			key := fmt.Sprintf("%s:%dx%d", previewCachePath, innerPreviewW, innerPreviewH)
+			if m.app.PreviewRenderKey != key {
+				lines, err := renderImagePreview(previewCachePath, innerPreviewW, innerPreviewH)
+				if err != nil {
+					m.app.PreviewRenderKey = key
+					m.app.PreviewRenderLines = nil
+					previewText = "\n⚠ Preview unavailable"
+				} else {
+					m.app.PreviewRenderKey = key
+					m.app.PreviewRenderLines = lines
+				}
+			}
+			if m.app.PreviewRenderKey == key && len(m.app.PreviewRenderLines) > 0 {
+				borderColor = colGreen
+				previewText = strings.Join(m.app.PreviewRenderLines, "\n")
+			} else if previewText == "" {
+				previewText = "\n⚠ Preview unavailable"
+			}
 		}
 
 		rightPanelStr := lipgloss.NewStyle().
@@ -6992,7 +6960,7 @@ func (m Model) checkAndTriggerPreviewDownload() tea.Cmd {
 	att := vAtts[m.app.AttachmentSelectedIndex]
 	if !isImageAttachment(att) {
 		// Not an image, clear any displayed preview
-		return clearKittyImagesCmd()
+		return nil
 	}
 	if att.ContentURL == nil || *att.ContentURL == "" {
 		return nil

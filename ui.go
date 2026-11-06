@@ -2825,7 +2825,6 @@ func (m Model) handleReactionModeKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 			}
 
 			m.app.ReactionMode = false
-			m.app.MessageSelectionMode = false
 			if ch := m.activeChannelEntry(); ch != nil {
 				if hasReaction {
 					return m, unsetChannelReactionCmd(m.clientID, ch.teamID, ch.channelID, msgObj.ID, reactionType)

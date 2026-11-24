@@ -1480,7 +1480,17 @@ func (m Model) updateInternal(msg tea.Msg) (Model, tea.Cmd) {
 	case MsgPreviewDownloaded:
 		if msg.Err != nil {
 			m.app.SetStatus("Preview error: "+msg.Err.Error(), 3*time.Second)
+		} else if !m.app.PreviewAnimating && strings.EqualFold(filepath.Ext(msg.DestPath), ".gif") {
+			m.app.PreviewAnimating = true
+			return m, previewFrameTickCmd(50 * time.Millisecond)
 		}
+
+	case MsgPreviewFrame:
+		if m.app.AttachmentCursorMode && (len(m.app.PreviewFrames) > 1 || m.app.PreviewRenderKey == "") {
+			_, next := previewFrameAt(m.app.PreviewDelays, m.app.PreviewStart)
+			return m, previewFrameTickCmd(next)
+		}
+		m.app.PreviewAnimating = false
 
 	// ── Teams channels loaded ───────────────────────────────────
 	case MsgTeamsChannelsLoaded:
@@ -2977,8 +2987,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// when new message types are added.
 	_, isTick := msg.(MsgTick)
 	idleTick := isTick && !updatedModel.tickDidWork
+	_, isFrame := msg.(MsgPreviewFrame)
 
-	if !idleTick {
+	if isFrame && updatedModel.viewCache != nil {
+		updatedModel.viewCache.dirty = true
+	}
+	if !idleTick && !isFrame {
 		// Scanning every chat for unread messages/reactions is O(chats) and
 		// costs more than a repaint on large accounts; it only needs to run
 		// when something might actually have changed.
@@ -6191,6 +6205,7 @@ func (m Model) renderMessagePopup(w, h int) string {
 	var combinedContent string
 	if showImagePreview {
 		var previewText string
+		previewFrameIdx := -1
 		borderColor := colDarkGray
 		innerPreviewW := innerW - 2
 		innerPreviewH := previewH - 2
@@ -6206,30 +6221,49 @@ func (m Model) renderMessagePopup(w, h int) string {
 		} else if previewCachePath != "" {
 			key := fmt.Sprintf("%s:%dx%d", previewCachePath, innerPreviewW, innerPreviewH)
 			if m.app.PreviewRenderKey != key {
-				lines, err := renderImagePreview(previewCachePath, innerPreviewW, innerPreviewH)
+				frames, delays, err := renderImagePreviewFrames(previewCachePath, innerPreviewW, innerPreviewH)
 				if err != nil {
 					m.app.PreviewRenderKey = key
 					m.app.PreviewRenderLines = nil
+					m.app.PreviewFrames = nil
+					m.app.PreviewBoxes = nil
 					previewText = "\n⚠ Preview unavailable"
 				} else {
 					m.app.PreviewRenderKey = key
-					m.app.PreviewRenderLines = lines
+					m.app.PreviewRenderLines = frames[0]
+					m.app.PreviewFrames = frames
+					m.app.PreviewDelays = delays
+					m.app.PreviewStart = time.Now()
+					m.app.PreviewBoxes = make([]string, len(frames))
 				}
 			}
 			if m.app.PreviewRenderKey == key && len(m.app.PreviewRenderLines) > 0 {
 				borderColor = colGreen
-				previewText = strings.Join(m.app.PreviewRenderLines, "\n")
+				borderColor = colGreen
+				fi, _ := previewFrameAt(m.app.PreviewDelays, m.app.PreviewStart)
+				if fi < len(m.app.PreviewFrames) {
+					previewFrameIdx = fi
+					previewText = strings.Join(m.app.PreviewFrames[fi], "\n")
+				}
 			} else if previewText == "" {
 				previewText = "\n⚠ Preview unavailable"
 			}
 		}
 
-		previewBoxStr := lipgloss.NewStyle().
-			Border(lipgloss.RoundedBorder()).
-			BorderForeground(borderColor).
-			Width(innerPreviewW).Height(innerPreviewH).
-			Align(lipgloss.Center, lipgloss.Center).
-			Render(previewText)
+		var previewBoxStr string
+		if previewFrameIdx >= 0 && previewFrameIdx < len(m.app.PreviewBoxes) && m.app.PreviewBoxes[previewFrameIdx] != "" {
+			previewBoxStr = m.app.PreviewBoxes[previewFrameIdx]
+		} else {
+			previewBoxStr = lipgloss.NewStyle().
+				Border(lipgloss.RoundedBorder()).
+				BorderForeground(borderColor).
+				Width(innerPreviewW).Height(innerPreviewH).
+				Align(lipgloss.Center, lipgloss.Center).
+				Render(previewText)
+			if previewFrameIdx >= 0 && previewFrameIdx < len(m.app.PreviewBoxes) {
+				m.app.PreviewBoxes[previewFrameIdx] = previewBoxStr
+			}
+		}
 
 		combinedContent = strings.Join(finalLines, "\n") + "\n" + previewBoxStr + "\n" + bottomBlock
 	} else {

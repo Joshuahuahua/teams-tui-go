@@ -182,7 +182,13 @@ type App struct {
 
 	// ── Rendered terminal image preview cache (half-block ANSI art) ──
 	PreviewRenderKey   string   // cache key: file path + "WxH"
-	PreviewRenderLines []string // rendered lines for PreviewRenderKey
+	PreviewRenderLines []string // rendered lines for PreviewRenderKey (first frame)
+	PreviewFrames      [][]string
+	PreviewDelays      []time.Duration
+	PreviewStart       time.Time
+	PreviewBoxes       []string // per-frame bordered preview box cache
+	PreviewBoxBorder   string
+	PreviewAnimating   bool // a MsgPreviewFrame tick loop is running
 
 	// ── Teams channels data (Feature: teams_channels_enabled) ───────────
 	TeamsData             []TeamWithChannels // cached joined teams + channels; populated at startup

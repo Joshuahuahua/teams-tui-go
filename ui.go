@@ -268,6 +268,11 @@ type Model struct {
 	// Track last-read message IDs per chat to avoid redundant API calls.
 	lastReadMsgID map[string]string
 
+	// newMsgMarker holds, per chat, the read boundary captured when the chat was
+	// opened with unread messages. Messages newer than it get a "new" separator.
+	// Cleared when another chat is selected.
+	newMsgMarker map[string]time.Time
+
 	// Track whether a chat list load is in progress.
 	loadingChats bool
 
@@ -426,6 +431,7 @@ func NewModel(app *App, clientID, userID string) Model {
 		lastMsgID:            make(map[string]string),
 		lastMsgTime:          make(map[string]time.Time),
 		lastReadMsgID:        make(map[string]string),
+		newMsgMarker:         make(map[string]time.Time),
 		lastReadReactions:    make(map[string]map[string]bool),
 		reactionsInitialized: make(map[string]bool),
 		notifiedReactions:    make(map[string]map[string]bool),
@@ -3996,6 +4002,30 @@ func (m Model) renderMessages(w, h int) string {
 	var selectedStartLine, selectedEndLine int = -1, -1
 	var pendingScrollLine int = -1
 
+	var newMarker time.Time
+	if m.channelSelectedIndex < 0 {
+		if chat := m.app.GetSelectedChat(); chat != nil {
+			newMarker = m.newMsgMarker[chat.ID]
+		}
+	}
+	newSepDone := false
+	todaySepDone := false
+	nowLocal := time.Now()
+	sameDay := func(a, b time.Time) bool {
+		ay, am, ad := a.Date()
+		by, bm, bd := b.Date()
+		return ay == by && am == bm && ad == bd
+	}
+	sepLine := func(label string, color lipgloss.Color) string {
+		label = " " + label + " "
+		side := (w - lipgloss.Width(label)) / 2
+		if side < 2 {
+			side = 2
+		}
+		return lipgloss.NewStyle().Foreground(color).Bold(true).MaxWidth(w).
+			Render(strings.Repeat("─", side) + label + strings.Repeat("─", side))
+	}
+
 	m.app.MessageLineOffsets = make([]int, len(msgs))
 
 	// Iterate in reverse (slice is newest-first) → append → shows newest at bottom.
@@ -4027,6 +4057,26 @@ func (m Model) renderMessages(w, h int) string {
 		// Channel root messages always get their own header.
 		// Channel replies and regular chat messages group by sender/hour.
 		showHeader := senderChanged || timeGap || (m.channelSelectedIndex >= 0 && !msg.IsReply)
+
+		if !todaySepDone && !msgTime.IsZero() && sameDay(msgTime, nowLocal) {
+			todaySepDone = true
+			if !prevTime.IsZero() && !sameDay(prevTime, nowLocal) {
+				showHeader = true
+				if len(lines) > 0 {
+					lines = append(lines, "")
+				}
+				lines = append(lines, sepLine("Today", colCyan))
+			}
+		}
+
+		if !newSepDone && !newMarker.IsZero() && !msgTime.IsZero() && msgTime.After(newMarker) && !m.isOwn(msg) {
+			newSepDone = true
+			showHeader = true
+			if len(lines) > 0 {
+				lines = append(lines, "")
+			}
+			lines = append(lines, sepLine("NEW", colRed))
+		}
 
 		if showHeader {
 			if len(lines) > 0 {
@@ -4478,6 +4528,19 @@ func (m Model) markRead() Model {
 		lastID = m.app.Messages[0].ID
 	}
 
+	// Drop markers for other chats, and capture one for this chat before the
+	// read state below is advanced.
+	for id := range m.newMsgMarker {
+		if id != chat.ID {
+			delete(m.newMsgMarker, id)
+		}
+	}
+	if _, ok := m.newMsgMarker[chat.ID]; !ok && m.isUnread(*chat) {
+		if t := m.readBoundary(*chat); !t.IsZero() {
+			m.newMsgMarker[chat.ID] = t
+		}
+	}
+
 	if lastID != "" && m.lastReadMsgID[chat.ID] != lastID {
 		m.lastReadMsgID[chat.ID] = lastID
 		go MarkChatAsRead(func() string {
@@ -4512,6 +4575,24 @@ func (m Model) markRead() Model {
 	}
 
 	return m
+}
+
+// readBoundary returns the time of the last message the user has already read
+// in the chat, preferring the local read ID and falling back to the server viewpoint.
+func (m Model) readBoundary(c Chat) time.Time {
+	if readID, ok := m.lastReadMsgID[c.ID]; ok && readID != "" {
+		for _, msg := range m.app.Messages {
+			if msg.ID == readID {
+				t, _ := time.Parse(time.RFC3339Nano, msg.CreatedDateTime)
+				return t
+			}
+		}
+	}
+	if c.Viewpoint != nil {
+		t, _ := time.Parse(time.RFC3339Nano, c.Viewpoint.LastMessageReadDateTime)
+		return t
+	}
+	return time.Time{}
 }
 
 func (m Model) isUnread(c Chat) bool {

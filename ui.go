@@ -25,33 +25,8 @@ import (
 	"regexp"
 )
 
-// ---------------------------------------------------------------------------
-// Lipgloss colour palette
-// ---------------------------------------------------------------------------
-
-var (
-	colCyan     = lipgloss.Color("#00D7D7")
-	colYellow   = lipgloss.Color("#FFD700")
-	colGreen    = lipgloss.Color("#00D75F")
-	colDarkGray = lipgloss.Color("#303030")
-	colWhite    = lipgloss.Color("#FFFFFF")
-	colRed      = lipgloss.Color("#FF4444")
-	colDimGray  = lipgloss.Color("#888888")
-)
-
-// Panel border styles.
-var (
-	normalBorder = lipgloss.NewStyle().
-			BorderStyle(lipgloss.RoundedBorder()).
-			BorderForeground(colGreen)
-
-	bellBorder = lipgloss.NewStyle().
-			BorderStyle(lipgloss.RoundedBorder()).
-			BorderForeground(colRed).
-			Foreground(colRed).
-			Bold(true).
-			Background(colWhite)
-)
+// Panel border styles (built by ApplyTheme).
+var normalBorder, bellBorder lipgloss.Style
 
 // ---------------------------------------------------------------------------
 // Bubble Tea messages (async events → model)
@@ -3359,7 +3334,7 @@ func (m Model) renderRightPanel(w, h int) string {
 			chans := m.allChannels()
 			if m.channelSelectedIndex < len(chans) {
 				entry := chans[m.channelSelectedIndex]
-				title = lipgloss.NewStyle().Foreground(lipgloss.Color("#5F87FF")).Bold(true).Render("#") +
+				title = lipgloss.NewStyle().Foreground(colAccent).Bold(true).Render("#") +
 					" " + entry.teamName + " » " + entry.channelName +
 					lipgloss.NewStyle().Foreground(colDimGray).Render(fmt.Sprintf("  (%s:scroll, %s:select, %s:help)",
 						slashKeys(nk.PageUp, nk.PageDown),
@@ -3434,12 +3409,12 @@ func (m Model) renderRightPanel(w, h int) string {
 
 			if i == m.app.MentionSelectedIndex {
 				line = lipgloss.NewStyle().
-					Background(lipgloss.Color("#5F87FF")).
-					Foreground(lipgloss.Color("#FFFFFF")).
+					Background(colAccent).
+					Foreground(colWhite).
 					Bold(true).
 					Render(" >" + line)
 			} else {
-				line = lipgloss.NewStyle().Foreground(lipgloss.Color("#E2E2E2")).Render("  " + line)
+				line = lipgloss.NewStyle().Foreground(colText).Render("  " + line)
 			}
 			items = append(items, fitLine(line, w))
 		}
@@ -3527,9 +3502,9 @@ func (m Model) renderRightPanel(w, h int) string {
 				sender = "Me"
 			}
 		}
-		bar := lipgloss.NewStyle().Foreground(lipgloss.Color("#4A90D9")).Bold(true).Render("▎")
-		name := lipgloss.NewStyle().Foreground(lipgloss.Color("#7EC8E3")).Bold(true).Render(sender)
-		text := lipgloss.NewStyle().Foreground(lipgloss.Color("#6C7A89")).Render(": " + preview)
+		bar := lipgloss.NewStyle().Foreground(colQuoteBar).Bold(true).Render("▎")
+		name := lipgloss.NewStyle().Foreground(colQuoteName).Bold(true).Render(sender)
+		text := lipgloss.NewStyle().Foreground(colQuoteText).Render(": " + preview)
 		quoteLine := fitLine(bar+" "+name+text, w)
 		inputParts = append(inputParts, quoteLine)
 		// Separator between quote and textarea.
@@ -3962,7 +3937,7 @@ func (m Model) renderChatList(w, h int) string {
 					if isHidden {
 						icon = lipgloss.NewStyle().Foreground(colDimGray).Render("#")
 					} else {
-						icon = lipgloss.NewStyle().Foreground(lipgloss.Color("#5F87FF")).Render("#")
+						icon = lipgloss.NewStyle().Foreground(colAccent).Render("#")
 					}
 
 					labelStr := prefix + icon + " " + entry.teamName + " » " + entry.channelName
@@ -4098,17 +4073,17 @@ func (m Model) renderMessages(w, h int) string {
 			if msg.IsReply {
 				if alignRight {
 					// Right-aligned reply.
-					color := lipgloss.Color("#5F87AF") // others reply color (blueish)
+					color := colReplyOther // others reply color (blueish)
 					if m.isOwn(msg) {
-						color = lipgloss.Color("#5FAF87") // own reply color (greenish)
+						color = colReplyOwn // own reply color (greenish)
 					}
 					h := lipgloss.NewStyle().Foreground(color).Render(dateStr + " " + senderName + " ↳")
 					header = padLeft(h, w)
 				} else {
 					// Left-aligned reply.
-					color := lipgloss.Color("#5F87AF") // others reply color (blueish)
+					color := colReplyOther // others reply color (blueish)
 					if m.isOwn(msg) {
-						color = lipgloss.Color("#5FAF87") // own reply color (greenish)
+						color = colReplyOwn // own reply color (greenish)
 					}
 					replyPrefix := lipgloss.NewStyle().Foreground(colDimGray).Render("  ↳ ")
 					header = replyPrefix + lipgloss.NewStyle().Foreground(color).Render(senderName+" "+dateStr)
@@ -4428,7 +4403,7 @@ func (m Model) getWrappedMessageLines(msg *Message, maxW int, searchQuery string
 		if searchActive && searchQuery != "" {
 			subjText = highlightSearchQuery(subjText, searchQuery)
 		}
-		subjStyled := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#FFFFFF")).Render(subjText)
+		subjStyled := lipgloss.NewStyle().Bold(true).Foreground(colWhite).Render(subjText)
 		if body != "" {
 			body = subjStyled + "\n" + body
 		} else {
@@ -5497,7 +5472,7 @@ func (m Model) renderSearchPopup(w, h int) string {
 				if item.IsMatch {
 					subjText = highlightSearchQuery(subjText, m.app.SearchQuery)
 				}
-				subjStyled := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#FFFFFF")).Render(subjText)
+				subjStyled := lipgloss.NewStyle().Bold(true).Foreground(colWhite).Render(subjText)
 				if body != "" {
 					body = subjStyled + "\n" + body
 				} else {

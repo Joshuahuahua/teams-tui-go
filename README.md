@@ -234,6 +234,36 @@ When set, **all** image attachments from the current message are downloaded and 
     - **`imv`**: uses `-n PATH`.
     - **Other viewers**: the selected image is passed first in the argument list.
 
+### Colour Themes
+Colours come from a theme. The built-in default is `teamstui`.
+Point `theme` in `~/.config/teams-tui-go/config.json` at one of:
+
+- `"teamstui"`: the built-in palette (default).
+- A name: loads `~/.config/teams-tui-go/themes/<name>.json`.
+- A path: any value containing `/`, starting with `~`, or ending in `.json`.
+
+```json
+{
+  "theme": "tokyonight-storm"
+}
+```
+
+A theme file lists colours by role. Missing roles fall back to `teamstui`.
+Values are `#RGB`, `#RRGGBB`, or an ANSI number `0`-`255`.
+A bad theme prints a warning at startup and the valid colours still apply.
+
+```json
+{
+  "name": "my-theme",
+  "colors": { "cyan": "#7dcfff", "red": "#f7768e" }
+}
+```
+
+Roles: `cyan`, `yellow`, `green`, `dark_gray`, `white`, `red`, `dim_gray`, `accent`, `text`,
+`reply_other`, `reply_own`, `quote_bar`, `quote_name`, `quote_text`, `quote_time`, `quote_chat`,
+`code`, `orange`.
+`themes/tokyonight-storm.json` ships as an example.
+
 ### Chat Icon Themes
 You can configure the style of chat type indicators in the sidebar using `~/.config/teams-tui-go/config.json`:
 

@@ -764,6 +764,9 @@ func main() {
 
 	// Initialize configuration and write defaults for any missing keys.
 	InitConfig()
+	if err := ResolveTheme(); err != nil {
+		fmt.Fprintf(os.Stderr, "warning: %v\n", err)
+	}
 
 	// 2. Resolve client ID and authenticate.
 	clientID := ResolveClientID()

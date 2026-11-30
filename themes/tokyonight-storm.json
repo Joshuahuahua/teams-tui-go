@@ -1,0 +1,23 @@
+{
+  "name": "tokyonight-storm",
+  "colors": {
+    "cyan": "#7dcfff",
+    "yellow": "#e0af68",
+    "green": "#9ece6a",
+    "dark_gray": "#292e42",
+    "white": "#c0caf5",
+    "red": "#f7768e",
+    "dim_gray": "#737aa2",
+    "accent": "#7aa2f7",
+    "text": "#a9b1d6",
+    "reply_other": "#2ac3de",
+    "reply_own": "#73daca",
+    "quote_bar": "#7aa2f7",
+    "quote_name": "#7dcfff",
+    "quote_text": "#565f89",
+    "quote_time": "#545c7e",
+    "quote_chat": "#a9b1d6",
+    "code": "#9ece6a",
+    "orange": "#ff9e64"
+  }
+}

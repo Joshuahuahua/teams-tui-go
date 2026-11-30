@@ -203,6 +203,7 @@ type Config struct {
 	SearchContextLimit      *int              `json:"search_context_limit,omitempty"`
 	ChatLimit               *int              `json:"chat_limit,omitempty"`
 	ChatIconTheme           *string           `json:"chat_icon_theme,omitempty"`
+	Theme                   *string           `json:"theme,omitempty"` // "teamstui", a name in ~/.config/teams-tui-go/themes/, or a file path
 	CustomChatIcons         map[string]string `json:"custom_chat_icons,omitempty"`
 
 	// Optional feature flags — each defaults to false (disabled).
@@ -388,6 +389,11 @@ func InitConfig() {
 	if cfg.SqliteEnabled == nil {
 		v := false
 		cfg.SqliteEnabled = &v
+		modified = true
+	}
+	if cfg.Theme == nil {
+		t := DefaultThemeName
+		cfg.Theme = &t
 		modified = true
 	}
 	if cfg.ExternalEditor == nil {

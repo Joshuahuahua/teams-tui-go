@@ -43,6 +43,11 @@ Go-based terminal UI application for Microsoft Teams. Authenticates via OAuth2 D
 - **Silent errors**: `GetChatMembers()` returns empty slice on error; `MarkChatAsRead()` silently ignores all errors
 - **Downloads**: `DownloadFile` streams to a temp file in the destination directory and renames only after a complete copy, so an interrupted transfer does not replace a valid file or leave a cached partial
 
+### Themes (`theme.go`)
+- Colours are package vars (`colCyan`, `colAccent`, `colQuoteBar`, ...) set by `ApplyTheme(Theme)`; `init()` applies the built-in `teamstui` theme and `main.go` calls `ResolveTheme()` right after `InitConfig()`.
+- Config key `theme`: `teamstui`, a name under `~/.config/teams-tui-go/themes/`, or a file path. Missing roles fall back to `teamstui`.
+- **Never hard-code `lipgloss.Color("#...")` in UI code** - add a role to `themeRoles` in `theme.go` instead. Styles built at package level from colours (`normalBorder`, `bellBorder`) are rebuilt inside `ApplyTheme`.
+
 ### Application State (`app.go`)
 - `App` struct holds all runtime state: chats, messages, selection, input mode, notification mode, etc.
 - `NotificationMode` enum is JSON-serialised as a string ("None", "Console", "System", "Both")

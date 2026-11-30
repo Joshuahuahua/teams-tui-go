@@ -860,6 +860,7 @@ func main() {
 	app.ExternalEditor = ResolveExternalEditor()
 	app.BrowserCommand = ResolveBrowserCommand()
 	app.ImageViewer = ResolveImageViewer()
+	app.KittyImages = resolveKittyGraphics(ResolveImageProtocol(), os.Getenv)
 	app.YoutrackCommand = ResolveYoutrackCommand()
 	app.GitlabCommand = ResolveGitlabCommand()
 	app.GithubCommand = ResolveGithubCommand()

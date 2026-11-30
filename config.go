@@ -227,6 +227,7 @@ type Config struct {
 	ExternalEditor         *string `json:"external_editor,omitempty"`
 	BrowserCommand         *string `json:"browser_command,omitempty"`
 	ImageViewer            *string `json:"image_viewer,omitempty"`
+	ImageProtocol          *string `json:"image_protocol,omitempty"` // auto | kitty | halfblock
 	YoutrackCommand        *string `json:"youtrack_command,omitempty"`
 	GitlabCommand          *string `json:"gitlab_command,omitempty"`
 	GithubCommand          *string `json:"github_command,omitempty"`
@@ -425,6 +426,11 @@ func InitConfig() {
 	if cfg.ImageViewer == nil {
 		v := ""
 		cfg.ImageViewer = &v
+		modified = true
+	}
+	if cfg.ImageProtocol == nil {
+		v := ImageProtocolAuto
+		cfg.ImageProtocol = &v
 		modified = true
 	}
 	if cfg.ExportDirectory == nil {
@@ -700,6 +706,15 @@ func ResolveImageViewer() string {
 		return *cfg.ImageViewer
 	}
 	return ""
+}
+
+// ResolveImageProtocol returns the configured inline image protocol ("auto" by default).
+func ResolveImageProtocol() string {
+	cfg := LoadConfig()
+	if cfg != nil && cfg.ImageProtocol != nil {
+		return normalizeImageProtocol(*cfg.ImageProtocol)
+	}
+	return ImageProtocolAuto
 }
 
 // ResolveYoutrackCommand returns the youtrack command, using precedence:

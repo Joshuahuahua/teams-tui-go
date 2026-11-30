@@ -6662,9 +6662,20 @@ func (m Model) renderMessagePopup(w, h int) string {
 		if previewDownloading {
 			previewText = "\n⏳ Loading preview..."
 		} else if previewCachePath != "" {
-			key := fmt.Sprintf("%s:%dx%d", previewCachePath, innerPreviewW, innerPreviewH)
+			key := fmt.Sprintf("%s:%dx%d:%t", previewCachePath, innerPreviewW, innerPreviewH, m.app.KittyImages)
 			if m.app.PreviewRenderKey != key {
-				frames, delays, err := renderImagePreviewFrames(previewCachePath, innerPreviewW, innerPreviewH)
+				var frames [][]string
+				var delays []time.Duration
+				var err error
+				if m.app.KittyImages {
+					var lines []string
+					if lines, err = prepareKittyImage(previewCachePath, innerPreviewW, innerPreviewH); err == nil {
+						frames, delays = [][]string{lines}, []time.Duration{0}
+					}
+				}
+				if frames == nil {
+					frames, delays, err = renderImagePreviewFrames(previewCachePath, innerPreviewW, innerPreviewH)
+				}
 				if err != nil {
 					m.app.PreviewRenderKey = key
 					m.app.PreviewRenderLines = nil

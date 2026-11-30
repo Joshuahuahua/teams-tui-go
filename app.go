@@ -192,6 +192,7 @@ type App struct {
 	PreviewBoxes       []string // per-frame bordered preview box cache
 	PreviewBoxBorder   string
 	PreviewAnimating   bool // a MsgPreviewFrame tick loop is running
+	KittyImages        bool // render previews with the Kitty graphics protocol (resolved once at startup)
 
 	// ── Teams channels data (Feature: teams_channels_enabled) ───────────
 	TeamsData             []TeamWithChannels // cached joined teams + channels; populated at startup

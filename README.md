@@ -38,7 +38,7 @@ Authenticates via **OAuth2 Device Code Flow** (no browser redirect needed), fetc
 
 **Optional features** (enable per-feature in `config.json`; see [AZURE_SETUP.md](AZURE_SETUP.md)):
 - 📎 **File Preview & Download** (`file_preview_enabled`) — Tab through attachments in the message popup; press **Enter** to download and open, or **d** to download only to `~/Downloads/`
-  - **Terminal Image Preview** (`file_preview_in_terminal`) — Displays the highlighted image attachment directly inside the details popup on the right side, rendered as truecolor half-block ANSI art so it works in any truecolor terminal (including Alacritty), not just ones with Kitty/Sixel graphics support (requires `file_preview_enabled: true`)
+  - **Terminal Image Preview** (`file_preview_in_terminal`) — Displays the highlighted image attachment directly inside the details popup on the right side, rendered as real pixels via the Kitty graphics protocol on Ghostty/Kitty (see `image_protocol`), and as truecolor half-block ANSI art everywhere else, including Alacritty (requires `file_preview_enabled: true`)
 - ⬆️ **File Browsing & Uploading** (`file_upload_enabled`) — Press `Ctrl+f` in compose mode to open a file browser and attach small files (up to 50MB) from your computer. Files are uploaded to OneDrive/SharePoint and attached to your message.
 - 🟢 **User Presence** (`presence_enabled`) — press `p` in message selection mode to see real-time availability of the message sender
 - 👤 **User Profile** (`user_profile_enabled`) — press `i` in message selection mode to view extended profile info (name, email, job title, department)
@@ -234,6 +234,7 @@ When set, **all** image attachments from the current message are downloaded and 
     "image_viewer": "sxiv"
   }
   ```
+  - `image_protocol`: How the in-terminal preview draws images. `"auto"` (default) uses the Kitty graphics protocol (unicode placeholders) when Ghostty or Kitty is detected, otherwise half-block ANSI art. `"kitty"` forces it on and `"halfblock"` forces it off. Animated GIFs always use half-block frames. Inside tmux, set `set -g allow-passthrough on` and use `"kitty"`, since tmux hides the outer terminal.
   - `image_viewer`: The command or executable to open image attachments (e.g. `"sxiv"`, `"nsxiv"`, `"feh"`, `"imv"`, or any viewer). If empty or not set (the default), images fall back to the regular single-file opener (`xdg-open` / `open`). When set, pressing `Enter` on an image attachment downloads **all** image attachments in that message and loads them all into the viewer, automatically starting at the selected one. Viewer-specific start-index flags are handled automatically:
     - **`sxiv`** / **`nsxiv`**: uses `-n INDEX` (1-based).
     - **`feh`**: uses `--start-at PATH`.

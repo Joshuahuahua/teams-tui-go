@@ -25,7 +25,8 @@ type Theme struct {
 var themeRoles = map[string]string{
 	"cyan":        "#00D7D7", // chat type icons, accents
 	"yellow":      "#FFD700", // selection, favourites
-	"green":       "#00D75F", // own messages, panel border
+	"green":       "#00D75F", // own messages
+	"border":      "#00D75F", // panel and popup outlines
 	"dark_gray":   "#303030", // selected row background
 	"white":       "#FFFFFF", // emphasised text
 	"red":         "#FF4444", // alerts, NEW separator
@@ -45,7 +46,7 @@ var themeRoles = map[string]string{
 
 var (
 	colCyan, colYellow, colGreen, colDarkGray, colWhite, colRed, colDimGray lipgloss.Color
-	colAccent, colText, colReplyOther, colReplyOwn                          lipgloss.Color
+	colAccent, colText, colReplyOther, colReplyOwn, colBorder               lipgloss.Color
 	colQuoteBar, colQuoteName, colQuoteText, colQuoteTime, colQuoteChat     lipgloss.Color
 	colCode, colOrange                                                      lipgloss.Color
 )
@@ -128,7 +129,7 @@ func ApplyTheme(th Theme) {
 	c := func(role string) lipgloss.Color { return lipgloss.Color(th.Colors[role]) }
 	colCyan, colYellow, colGreen = c("cyan"), c("yellow"), c("green")
 	colDarkGray, colWhite, colRed, colDimGray = c("dark_gray"), c("white"), c("red"), c("dim_gray")
-	colAccent, colText = c("accent"), c("text")
+	colAccent, colText, colBorder = c("accent"), c("text"), c("border")
 	colReplyOther, colReplyOwn = c("reply_other"), c("reply_own")
 	colQuoteBar, colQuoteName, colQuoteText = c("quote_bar"), c("quote_name"), c("quote_text")
 	colQuoteTime, colQuoteChat = c("quote_time"), c("quote_chat")
@@ -136,7 +137,7 @@ func ApplyTheme(th Theme) {
 
 	normalBorder = lipgloss.NewStyle().
 		BorderStyle(lipgloss.RoundedBorder()).
-		BorderForeground(colGreen)
+		BorderForeground(colBorder)
 	bellBorder = lipgloss.NewStyle().
 		BorderStyle(lipgloss.RoundedBorder()).
 		BorderForeground(colRed).

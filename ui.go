@@ -3503,7 +3503,7 @@ func (m Model) renderRightPanel(w, h int) string {
 		}
 		msgContent := m.renderMessages(w, h-1)
 		return fixedPanel(
-			normalBorder.BorderStyle(lipgloss.RoundedBorder()).BorderForeground(colGreen),
+			normalBorder.BorderStyle(lipgloss.RoundedBorder()).BorderForeground(colBorder),
 			lipgloss.JoinVertical(lipgloss.Left, dimLine(title, w), msgContent),
 			w, h,
 		)
@@ -3654,7 +3654,7 @@ func (m Model) renderRightPanel(w, h int) string {
 	inputParts = append(inputParts, m.textarea.View())
 
 	inputBox := fixedPanel(
-		lipgloss.NewStyle().BorderStyle(lipgloss.RoundedBorder()).BorderForeground(colGreen),
+		lipgloss.NewStyle().BorderStyle(lipgloss.RoundedBorder()).BorderForeground(colBorder),
 		lipgloss.JoinVertical(lipgloss.Left, inputParts...),
 		w, inputH-1,
 	)
@@ -6678,8 +6678,8 @@ func (m Model) renderMessagePopup(w, h int) string {
 				}
 			}
 			if m.app.PreviewRenderKey == key && len(m.app.PreviewRenderLines) > 0 {
-				borderColor = colGreen
-				borderColor = colGreen
+				borderColor = colBorder
+				borderColor = colBorder
 				fi, _ := previewFrameAt(m.app.PreviewDelays, m.app.PreviewStart)
 				if fi < len(m.app.PreviewFrames) {
 					previewFrameIdx = fi
@@ -7313,7 +7313,7 @@ func (m Model) renderPresencePopup(w, h int) string {
 
 	borderCol := colCyan
 	if m.app.PresenceChatMode {
-		borderCol = colGreen
+		borderCol = colBorder
 	}
 
 	return lipgloss.NewStyle().
@@ -7401,7 +7401,7 @@ func (m Model) renderUserProfilePopup(w, h int) string {
 
 	return lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
-		BorderForeground(colGreen).
+		BorderForeground(colBorder).
 		Padding(1, 2).
 		Width(w).Height(h).
 		Render(strings.Join(lines, "\n"))
@@ -7989,7 +7989,7 @@ func (m Model) renderFilePickerPopup(w, h int) string {
 
 	return lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
-		BorderForeground(colGreen).
+		BorderForeground(colBorder).
 		Padding(1, 2).
 		Width(w).Height(h).
 		Render(strings.Join(lines, "\n"))

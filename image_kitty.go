@@ -259,3 +259,37 @@ func imageToNRGBA(img image.Image) *image.NRGBA {
 	}
 	return out
 }
+
+// prepareKittyInline sends a single image (the first frame of animations) to the terminal for
+// use inside the chat and returns its placeholder lines and image id.
+// Unlike prepareKittyImage it leaves other images alone, since many can be on screen at once.
+func prepareKittyInline(filePath, key string, cols, rows int) ([]string, uint32, error) {
+	imgs, _, err := decodePreviewImages(filePath)
+	if err != nil {
+		return nil, 0, err
+	}
+	img := imgs[0]
+	b := img.Bounds()
+	cw, ch := cellPixelSize()
+	gc, gr := kittyFit(b.Dx(), b.Dy(), cols, rows, cw, ch)
+
+	dir := inlineImageDir()
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, 0, err
+	}
+	idKey := fmt.Sprintf("inline:%s:%dx%d", key, gc, gr)
+	sum := sha256.Sum256([]byte(idKey))
+	pngPath := filepath.Join(dir, fmt.Sprintf("%x.png", sum[:12]))
+	if _, err := os.Stat(pngPath); err != nil {
+		if err := writeKittyPNG(pngPath, img, min(gc*cw*2, maxKittyImagePx), min(gr*ch*2, maxKittyImagePx)); err != nil {
+			return nil, 0, err
+		}
+	}
+	id := kittyImageID(idKey)
+	kittyMu.Lock()
+	defer kittyMu.Unlock()
+	if _, err := os.Stdout.WriteString(kittyWrap(kittyTransmitSeq(id, pngPath, gc, gr))); err != nil {
+		return nil, 0, err
+	}
+	return kittyPlaceholderLines(id, gc, gr), id, nil
+}

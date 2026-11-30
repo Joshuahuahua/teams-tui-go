@@ -3105,6 +3105,16 @@ func (m Model) handleUrlSelectionModeKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 // Update is the Bubble Tea update function — processes messages and returns
 // the new model plus any commands.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	next, cmd := m.update(msg)
+	if inlineImageTriggers(msg) {
+		if nm, ok := next.(Model); ok {
+			return next, tea.Batch(cmd, nm.inlineImageCmd())
+		}
+	}
+	return next, cmd
+}
+
+func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var beforeCmd tea.Cmd
 	changedBefore := m.app.MessagesConversationID != m.activeConversationID()
 	if changedBefore {
@@ -4266,6 +4276,8 @@ func (m Model) renderMessages(w, h int) string {
 		}
 
 		msgLines := m.getWrappedMessageLines(&msgs[i], maxW-len(replyIndent), m.app.SearchQuery, m.app.SearchActive)
+		msgs[i].ProcessInlineImages()
+		imageBlocks := m.inlineImageBlock(&msgs[i], maxW-len(replyIndent))
 		padding := 0
 		if alignRight {
 			maxMsgW := 0
@@ -4273,6 +4285,13 @@ func (m Model) renderMessages(w, h int) string {
 				lw := lipgloss.Width(l)
 				if lw > maxMsgW {
 					maxMsgW = lw
+				}
+			}
+			for _, block := range imageBlocks {
+				if len(block) > 0 {
+					if lw := lipgloss.Width(block[0]); lw > maxMsgW {
+						maxMsgW = lw
+					}
 				}
 			}
 			padding = w - maxMsgW
@@ -4296,6 +4315,11 @@ func (m Model) renderMessages(w, h int) string {
 					Render(content)
 			}
 			lines = append(lines, content)
+		}
+		for _, block := range imageBlocks {
+			for _, line := range block {
+				lines = append(lines, replyIndent+padStr+line)
+			}
 		}
 		if isSelected {
 			selectedEndLine = len(lines)

@@ -228,6 +228,7 @@ type Config struct {
 	BrowserCommand         *string `json:"browser_command,omitempty"`
 	ImageViewer            *string `json:"image_viewer,omitempty"`
 	ImageProtocol          *string `json:"image_protocol,omitempty"` // auto | kitty | halfblock
+	InlineImages           *bool   `json:"inline_images,omitempty"`  // draw images inside the chat (needs the kitty protocol)
 	YoutrackCommand        *string `json:"youtrack_command,omitempty"`
 	GitlabCommand          *string `json:"gitlab_command,omitempty"`
 	GithubCommand          *string `json:"github_command,omitempty"`
@@ -426,6 +427,11 @@ func InitConfig() {
 	if cfg.ImageViewer == nil {
 		v := ""
 		cfg.ImageViewer = &v
+		modified = true
+	}
+	if cfg.InlineImages == nil {
+		v := false
+		cfg.InlineImages = &v
 		modified = true
 	}
 	if cfg.ImageProtocol == nil {
@@ -715,6 +721,12 @@ func ResolveImageProtocol() string {
 		return normalizeImageProtocol(*cfg.ImageProtocol)
 	}
 	return ImageProtocolAuto
+}
+
+// ResolveInlineImages reports whether images should be drawn inside the chat.
+func ResolveInlineImages() bool {
+	cfg := LoadConfig()
+	return cfg != nil && cfg.InlineImages != nil && *cfg.InlineImages
 }
 
 // ResolveYoutrackCommand returns the youtrack command, using precedence:

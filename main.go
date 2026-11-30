@@ -861,6 +861,7 @@ func main() {
 	app.BrowserCommand = ResolveBrowserCommand()
 	app.ImageViewer = ResolveImageViewer()
 	app.KittyImages = resolveKittyGraphics(ResolveImageProtocol(), os.Getenv)
+	app.InlineImages = app.KittyImages && ResolveInlineImages()
 	app.YoutrackCommand = ResolveYoutrackCommand()
 	app.GitlabCommand = ResolveGitlabCommand()
 	app.GithubCommand = ResolveGithubCommand()
@@ -1012,6 +1013,10 @@ func main() {
 	model = model.writeAppState()
 
 	// 9. Start Bubble Tea program.
+	if app.InlineImages {
+		CleanupInlineImages()
+		defer CleanupInlineImages()
+	}
 	p := tea.NewProgram(model, tea.WithAltScreen())
 	if _, err := p.Run(); err != nil {
 		fmt.Fprintf(os.Stderr, "TUI error: %v\n", err)

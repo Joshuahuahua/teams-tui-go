@@ -93,10 +93,10 @@ Go-based terminal UI application for Microsoft Teams. Authenticates via OAuth2 D
   - `isUnread(chat)` compares latest message time with server viewpoint and local read state
   - `markRead()` triggers `MarkChatAsRead` API on focus, selection change, or key press
   - **Reactions Read Tracking**: `lastReadReactions` maps chat ID to a set of unique reaction keys (`messageID:reactorNameOrID:reactionType`). Any reaction from another user that is not in this map is considered unread, causing the reaction's actual emoji prefix (e.g. `❤️`, `👍`, `😆`, etc.) to be displayed on the chat in the sidebar and trigger desktop notifications if the app is blurred or not active.
-- **Focus Tracking & Sleep/Idle Mode**:
+- **Focus Tracking & Idle Mode**:
   - Terminal focus reporting enabled via `\x1b[?1004h`; `tea.FocusMsg`/`BlurMsg` update `focused` state.
-  - The 3-second message polling for the active chat is automatically paused when the window is blurred (unfocused) or when manually entering sleep mode.
-  - Pressing `Esc` in normal mode manually triggers sleep/idle mode, which de-selects the active chat (`SelectedIndex = -1`, `channelSelectedIndex = -1`), clears messages from memory, pauses active polling, and shows a sleep placeholder screen on the right. The open chat id (or channel team/channel ids, plus the sidebar chat underneath a channel) is stored on the model. A second `Esc` while already asleep keeps that id.
+  - The 3-second message polling for the active chat is automatically paused when the window is blurred (unfocused) (idle mode does not pause polling).
+  - Pressing `Esc` in normal mode manually triggers idle mode, which de-selects the active chat (`SelectedIndex = -1`, `channelSelectedIndex = -1`), clears messages from memory, and shows an idle placeholder screen on the right. The open chat id (or channel team/channel ids, plus the sidebar chat underneath a channel) is stored on the model. A second `Esc` while already asleep keeps that id.
   - `Enter` (`normal.resume`) while still asleep opens the first unread chat in the visible sidebar (`isUnread`, the same `●` marker). Reaction-only rows are skipped. With no unread chat, it reopens the stored conversation by id, including a channel. `j`/`k` still pick a different row and leave sleep. If a bookmark hid the fallback chat, Enter stays in sleep and says so. Restoring a chat marks it read, same as any other open.
   - Navigating back to a chat/channel or refocusing the window instantly wakes up the polling and pulls the latest messages.
 - Background tasks issued as Bubble Tea `Cmd` functions returning typed messages (`MsgChatsLoaded`, `MsgMessagesLoaded`, `MsgTick`, `MsgSendDone`)

@@ -600,8 +600,6 @@ func (m Model) updateInternal(msg tea.Msg) (Model, tea.Cmd) {
 			cmds = append(cmds, loadChatsCmd(m.clientID, m.app.Chats, m.app.CurrentUserName))
 		}
 
-		isSleepMode := (m.app.SelectedIndex < 0 && m.channelSelectedIndex < 0)
-
 		// Periodic channel message refresh every ChannelMsgRefreshMin minutes.
 		refreshDur := time.Duration(m.app.ChannelMsgRefreshMin) * time.Minute
 		if refreshDur <= 0 {
@@ -618,8 +616,8 @@ func (m Model) updateInternal(msg tea.Msg) (Model, tea.Cmd) {
 			}
 		}
 
-		// Periodic message refresh every ~3 s — skip when unfocused or in sleep/idle mode.
-		if m.focused && !isSleepMode && time.Since(m.lastMessageRefresh) >= 3*time.Second {
+		// Periodic message refresh every ~3 s — skip only when unfocused.
+		if m.focused && time.Since(m.lastMessageRefresh) >= 3*time.Second {
 			if m.channelSelectedIndex < 0 && m.app.GetSelectedChat() != nil {
 				m.lastMessageRefresh = time.Now()
 				chat := m.app.GetSelectedChat()
@@ -2141,9 +2139,9 @@ func (m Model) handleNormalModeKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 			m.app.NextLink = ""
 			m.app.SetLoadingMessages(false)
 			if label := m.sleepReturnLabel(); label != "" {
-				m.app.SetStatus(fmt.Sprintf("💤 Sleep. %s opens the first unread chat, or returns to %s.", FormatKeys(k.Resume, "/"), label), 4*time.Second)
+				m.app.SetStatus(fmt.Sprintf("💤 Idle. %s opens the first unread chat, or returns to %s.", FormatKeys(k.Resume, "/"), label), 4*time.Second)
 			} else {
-				m.app.SetStatus(fmt.Sprintf("💤 Sleep. %s opens the first unread chat.", FormatKeys(k.Resume, "/")), 3*time.Second)
+				m.app.SetStatus(fmt.Sprintf("💤 Idle. %s opens the first unread chat.", FormatKeys(k.Resume, "/")), 3*time.Second)
 			}
 		}
 
@@ -3445,10 +3443,10 @@ func (m Model) renderRightPanel(w, h int) string {
 			if w > 4 {
 				label = ansi.Truncate(label, w-4, "…")
 			}
-			idleMsg = fmt.Sprintf("💤 Sleep Mode\n\nPolling is paused.\n\n%s opens the first unread chat,\nor returns to\n%s\n\n%s selects another chat",
+			idleMsg = fmt.Sprintf("💤 Idle\n\nNo chat open.\n\n%s opens the first unread chat,\nor returns to\n%s\n\n%s selects another chat",
 				resume, label, nav)
 		} else {
-			idleMsg = fmt.Sprintf("💤 Sleep Mode\n\nNo chat selected. Polling is paused.\n\n%s opens the first unread chat.\n%s selects a chat and resumes polling.", resume, nav)
+			idleMsg = fmt.Sprintf("💤 Idle\n\nNo chat open.\n\n%s opens the first unread chat.\n%s selects a chat.", resume, nav)
 		}
 		msgContent := lipgloss.Place(w, h-2, lipgloss.Center, lipgloss.Center,
 			lipgloss.NewStyle().Foreground(colDimGray).Align(lipgloss.Center).Render(idleMsg),
@@ -3460,7 +3458,7 @@ func (m Model) renderRightPanel(w, h int) string {
 
 	if !m.app.InputMode {
 		nk := m.app.Keys.Normal
-		title := fmt.Sprintf("Messages (%s:compose, %s:actions, %s:select, %s:scroll, %s:search, %s:help, %s:sleep mode)",
+		title := fmt.Sprintf("Messages (%s:compose, %s:actions, %s:select, %s:scroll, %s:search, %s:help, %s:idle)",
 			FormatKeys(nk.Compose, "/"),
 			FormatKeys(nk.Actions, "/"),
 			FormatKeys(nk.Messages, "/"),
@@ -6846,8 +6844,8 @@ func (m Model) getHelpContentLines() []string {
 			{hk(n.ChannelHide), "Toggle hide/unhide channel (channels only)"},
 			{hk(n.Presence), "Presence status of chat participants (chats only, feature: presence_enabled)"},
 			{hk(n.Notifications), "Cycle notification mode"},
-			{hk(n.Sleep), "Enter sleep / idle mode (stop polling)"},
-			{hk(n.Resume), "Open the first unread chat, or the conversation open before sleep"},
+			{hk(n.Sleep), "Enter idle mode (deselect chat)"},
+			{hk(n.Resume), "Open the first unread chat, or the conversation open before idle"},
 			{hk(n.Help), "Show this help"},
 			{hk(n.PageUp) + " / " + hk(n.PageDown), "Scroll messages up / down"},
 			{hk(n.Quit) + " / Ctrl+C", "Quit (Ctrl+C always quits)"},

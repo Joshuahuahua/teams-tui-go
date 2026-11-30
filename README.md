@@ -20,7 +20,7 @@ Authenticates via **OAuth2 Device Code Flow** (no browser redirect needed), fetc
 - 📋 **Clipboard Image Pasting** — paste images from your system clipboard directly into the compose text field using **Ctrl+V** (automatically base64 encoded and sent as inline HTML attachments)
 - 🗣️ **@Mentions & Autocomplete** — mention users in your messages. Typing `@` displays a dropdown list of chat/channel members. Navigate with Up/Down/Tab/Shift+Tab and press Enter to autocomplete the name. Mentions are sent as native Microsoft Teams mentions.
 - 🔔 Notification modes: None / Console (BEL + visual bell) / System (desktop) / Both
-- 🔄 Smart Background Polling & Sleep Mode — active chat messages poll every 3 s and chat list updates every 15 s. Polling auto-pauses when the terminal window is unfocused (blurred) or when you manually enter sleep mode via the `Esc` key. `Enter` opens the first unread chat, or the conversation that was open when you went to sleep if nothing is unread.
+- 🔄 Smart Background Polling & Idle Mode — active chat messages poll every 3 s and chat list updates every 15 s. Polling auto-pauses when the terminal window is unfocused (blurred). Idle mode via `Esc` does not pause polling. `Enter` opens the first unread chat, or the conversation that was open when you went idle if nothing is unread.
 - 😊 Emoticon Auto-replacement — popular text emoticons (like `:)`, `:D`, `<3`) are automatically converted to Unicode emojis
 - 😀 Emoji Shortcodes — type `:name:` (e.g. `:smile:`, `:fire:`, `:+1:`) anywhere in a message; shortcodes are converted to the matching Unicode emoji when the message is sent (not live as you type), covering the full GitHub/Slack-style shortcode set, plus a few aliases for names Teams' own picker uses instead (e.g. `:splat:` → `:splatter:`, `:daydreaming:` → `:face_in_clouds:`)
 - 🔍 Search History — search messages in the current chat (`Ctrl+F`) with literal/regexp components, recursively loading history in the background
@@ -468,8 +468,8 @@ If two actions in the same mode are given the same key, the one you set explicit
 | `compose`       | `i`           | Compose                               |
 | `chat_search`   | `ctrl+p`      | Search chats and loaded messages      |
 | `search`        | `ctrl+f`      | Search history                        |
-| `sleep`         | `esc`         | Clear highlights, or enter sleep mode |
-| `resume`        | `enter`       | Open the first unread chat, or the one from before sleep (while asleep) |
+| `sleep`         | `esc`         | Clear highlights, or enter idle mode |
+| `resume`        | `enter`       | Open the first unread chat, or the one from before idle (while asleep) |
 | `messages`      | `m`, `enter`  | Select a message                      |
 | `favourite`     | `f`           | Toggle favourite                      |
 | `actions`       | `a`           | Open chat actions popup               |

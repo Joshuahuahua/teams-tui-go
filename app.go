@@ -81,24 +81,25 @@ type FeatureFlags struct {
 
 // App holds all runtime state for the Teams TUI application.
 type App struct {
-	Chats                 []Chat
-	Status                string
-	SearchStatus          string
-	SelectedIndex         int
-	CurrentUserName       *string
-	CurrentUserID         string // used for markChatRead
-	Messages              []Message
-	LoadingMessages       bool
-	SearchLoadingMessages bool
-	InputMode             bool
-	InputBuffer           string
-	ScrollOffset          int
-	MaxScroll             int
-	ChatScrollOffset      int
-	ChannelScrollOffset   int
-	SnapToBottom          bool
-	MessageSelectedIndex  int
-	MessageSelectionMode  bool
+	Chats                  []Chat
+	Status                 string
+	SearchStatus           string
+	SelectedIndex          int
+	CurrentUserName        *string
+	CurrentUserID          string // used for markChatRead
+	Messages               []Message
+	MessagesConversationID string // owner of Messages and its pagination/cursor state
+	LoadingMessages        bool
+	SearchLoadingMessages  bool
+	InputMode              bool
+	InputBuffer            string
+	ScrollOffset           int
+	MaxScroll              int
+	ChatScrollOffset       int
+	ChannelScrollOffset    int
+	SnapToBottom           bool
+	MessageSelectedIndex   int
+	MessageSelectionMode   bool
 	// ReturnToMessageSelection is set when compose/reply/edit was entered
 	// from message selection mode, so Send/Cancel can put the user back
 	// into message selection mode instead of leaving them on the plain
@@ -111,6 +112,8 @@ type App struct {
 	NotificationMode            NotificationMode
 	NotificationShowPreview     bool
 	NotificationPreviewLen      int
+	NotificationSoundEnabled    bool
+	NotificationSoundFile       string
 	VisualBellUntil             *time.Time
 	StatusUntil                 *time.Time
 	SearchStatusUntil           *time.Time
@@ -202,6 +205,7 @@ type App struct {
 	ImageViewer           string // command to open images (empty = use default file opener)
 	YoutrackCommand       string // command to open YouTrack URLs
 	GitlabCommand         string // command to open GitLab URLs
+	GithubCommand         string // command to open GitHub URLs
 
 	// ── Mention Popup Autocomplete ───────────────────────────────────────
 	MentionPopupMode          bool
@@ -242,6 +246,12 @@ type App struct {
 
 	// ── File Picker popup ────────────────────────────────────────────────
 	FilePickerPopupMode bool
+	// FilePickerZoxideMode: overlay to jump the file browser via `zoxide query -l`.
+	FilePickerZoxideMode          bool
+	FilePickerZoxideLoading       bool
+	FilePickerZoxideSelectedIndex int
+	FilePickerZoxidePaths         []string
+	FilePickerZoxideError         string
 
 	// ── Composed images (pasted from clipboard) ──────────────────────────
 	ComposedImages     []PastedImage
@@ -282,6 +292,8 @@ func NewApp() *App {
 		NotificationMode:          NotificationNone,
 		NotificationShowPreview:   false,
 		NotificationPreviewLen:    50,
+		NotificationSoundEnabled:  false,
+		NotificationSoundFile:     defaultNotificationSoundFile,
 		HistoryMessages:           make(map[string][]Message),
 		HistoryNextLink:           make(map[string]string),
 		HistoryInitialized:        make(map[string]bool),
@@ -313,6 +325,31 @@ func (a *App) SetChats(chats []Chat) {
 // SetCurrentUser records the detected current user's display name.
 func (a *App) SetCurrentUser(name string) {
 	a.CurrentUserName = &name
+}
+
+// ActivateConversation prevents transcript and message actions leaking across chats.
+func (a *App) ActivateConversation(id string) {
+	if a.MessagesConversationID == id {
+		return
+	}
+	a.MessagesConversationID = id
+	a.Messages = nil
+	a.NextLink = ""
+	a.LoadingMessages = false
+	a.PendingScrollID = ""
+	a.ScrollOffset, a.MaxScroll = 0, 0
+	a.MessageLineOffsets = nil
+	a.MessageSelectedIndex = 0
+	a.MessageSelectionMode, a.MessagePopupMode = false, false
+	a.MessagePopupScrollOffset = 0
+	a.ReactionMode, a.DeleteConfirmMode = false, false
+	a.AttachmentCursorMode = false
+	a.AttachmentSelectedIndex = 0
+	a.UrlSelectionMode = false
+	a.UrlsInMessage = nil
+	a.SearchPopupMode, a.SearchLoadingMessages = false, false
+	a.SearchPopupResults = nil
+	a.SnapToBottom = true
 }
 
 // SetMessages updates the current message list, merging new messages with existing ones.

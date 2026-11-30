@@ -37,11 +37,11 @@ type KeyMap struct {
 }
 
 type NormalKeys struct {
-	Next, Prev, Section, PageDown, PageUp                   key.Binding
-	Notifications, Help, Compose, ChatSearch, Search        key.Binding
-	Sleep, Messages, Favourite, Presence, ChannelHide, Quit key.Binding
-	Actions, Bookmarks, Snooze, SnoozeMenu                  key.Binding
-	Top, Bottom                                             key.Binding
+	Next, Prev, Section, PageDown, PageUp                           key.Binding
+	Notifications, Help, Compose, ChatSearch, Search                key.Binding
+	Sleep, Resume, Messages, Favourite, Presence, ChannelHide, Quit key.Binding
+	Actions, Bookmarks, Snooze, SnoozeMenu                          key.Binding
+	Top, Bottom                                                     key.Binding
 }
 
 type ComposeKeys struct {
@@ -106,9 +106,9 @@ type ProfileKeys struct {
 }
 
 type FilePickerKeys struct {
-	Next, Prev, PageDown, PageUp    key.Binding
-	Top, Bottom, Back, Open, Select key.Binding
-	Sort, SortOrder, Hidden, Close  key.Binding
+	Next, Prev, PageDown, PageUp           key.Binding
+	Top, Bottom, Back, Open, Select        key.Binding
+	Sort, SortOrder, Hidden, Zoxide, Close key.Binding
 }
 
 type ChatActionsKeys struct {
@@ -153,6 +153,7 @@ func DefaultKeyMap() KeyMap {
 			ChatSearch:    bind("ctrl+p"),
 			Search:        bind("ctrl+f"),
 			Sleep:         bind("esc"),
+			Resume:        bind("enter"),
 			Messages:      bind("m", "enter"),
 			Favourite:     bind("f"),
 			Presence:      bind("p"),
@@ -283,6 +284,7 @@ func DefaultKeyMap() KeyMap {
 			Sort:      bind("s", "ctrl+s"),
 			SortOrder: bind("o", "ctrl+o"),
 			Hidden:    bind("."),
+			Zoxide:    bind("z"),
 			Close:     bind("esc", "q"),
 		},
 		ChatActions: ChatActionsKeys{
@@ -372,6 +374,7 @@ func (k *KeyMap) slots(mode string) []keySlot {
 			{"chat_search", "", &n.ChatSearch},
 			{"search", "", &n.Search},
 			{"sleep", "", &n.Sleep},
+			{"resume", "", &n.Resume},
 			{"page_up", sharedPageUp, &n.PageUp},
 			{"page_down", sharedPageDown, &n.PageDown},
 			{"messages", "", &n.Messages},
@@ -534,6 +537,7 @@ func (k *KeyMap) slots(mode string) []keySlot {
 			{"sort", "", &c.Sort},
 			{"sort_order", "", &c.SortOrder},
 			{"hidden", "", &c.Hidden},
+			{"zoxide", "", &c.Zoxide},
 		}
 	case "chat_actions":
 		c := &k.ChatActions

@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 
@@ -87,6 +88,22 @@ func pollReactionsCmd(clientID string, chatIDs []string) tea.Cmd {
 			}
 		}
 		return MsgPollReactionsLoaded{Results: results}
+	}
+}
+
+// loadGapMessagesCmd fetches the recent message page for an inactive chat.
+// It always returns a message so a failed fetch frees its concurrency slot.
+func loadGapMessagesCmd(clientID, chatID string) tea.Cmd {
+	return func() tea.Msg {
+		token, err := GetValidTokenSilent(clientID)
+		if err != nil {
+			return MsgGapMessagesLoaded{ChatID: chatID}
+		}
+		msgs, next, err := GetMessages(token, chatID, ResolveMessageLimit())
+		if err != nil {
+			return MsgGapMessagesLoaded{ChatID: chatID}
+		}
+		return MsgGapMessagesLoaded{ChatID: chatID, Messages: msgs, NextLink: next, OK: true}
 	}
 }
 
@@ -601,13 +618,15 @@ func openExternalEditorCmd(currentText, editorCmd string, readOnly bool) tea.Cmd
 }
 
 // openURLCmd launches a command to open the given URL, suspending the TUI if needed.
-func openURLCmd(url, browserCmd, youtrackCmd, gitlabCmd string) tea.Cmd {
+func openURLCmd(url, browserCmd, youtrackCmd, gitlabCmd, githubCmd string) tea.Cmd {
 	lowerURL := strings.ToLower(url)
 	var cmdStr string
 	if strings.Contains(lowerURL, "youtrack") && youtrackCmd != "" {
 		cmdStr = youtrackCmd
 	} else if strings.Contains(lowerURL, "gitlab") && gitlabCmd != "" {
 		cmdStr = gitlabCmd
+	} else if strings.Contains(lowerURL, "github") && githubCmd != "" {
+		cmdStr = githubCmd
 	} else {
 		cmdStr = browserCmd
 	}
@@ -630,6 +649,14 @@ func openURLCmd(url, browserCmd, youtrackCmd, gitlabCmd string) tea.Cmd {
 	return tea.ExecProcess(c, func(err error) tea.Msg {
 		return MsgURLOpened{Err: err}
 	})
+}
+
+// loadZoxideDirsCmd runs zoxide query -l for the file picker directory jump overlay.
+func loadZoxideDirsCmd(query string) tea.Cmd {
+	return func() tea.Msg {
+		paths, err := QueryZoxideDirs(query)
+		return MsgZoxideDirsLoaded{Query: query, Paths: paths, Err: err}
+	}
 }
 
 // attachFileFromFilepathCmd asynchronously reads a file from disk, detects its content type,
@@ -668,7 +695,7 @@ func attachFileFromFilepathCmd(path string) tea.Cmd {
 // ---------------------------------------------------------------------------
 
 // sendDesktopNotification sends a native desktop notification.
-func sendDesktopNotification(senderName string, body string) {
+func sendDesktopNotification(senderName string, body string, soundEnabled bool, soundFile string) {
 	title := "TeamsTUI: New Message"
 	if senderName != "" {
 		title = "TeamsTUI: " + senderName
@@ -681,6 +708,28 @@ func sendDesktopNotification(senderName string, body string) {
 
 	beeep.AppName = "TeamsTUI"
 	_ = beeep.Notify(title, finalBody, "")
+	playLinuxNotificationSound(soundEnabled, soundFile)
+}
+
+// playLinuxNotificationSound plays a notification sound with paplay.
+// Linux only; other platforms and missing paplay/files are ignored.
+func playLinuxNotificationSound(enabled bool, soundFile string) {
+	if !enabled || runtime.GOOS != "linux" {
+		return
+	}
+	soundFile = strings.TrimSpace(soundFile)
+	if soundFile == "" {
+		return
+	}
+	if strings.HasPrefix(soundFile, "~/") {
+		if home, err := os.UserHomeDir(); err == nil {
+			soundFile = filepath.Join(home, soundFile[2:])
+		}
+	}
+	if _, err := exec.LookPath("paplay"); err != nil {
+		return
+	}
+	_ = exec.Command("paplay", soundFile).Start()
 }
 
 // ---------------------------------------------------------------------------
@@ -813,6 +862,7 @@ func main() {
 	app.ImageViewer = ResolveImageViewer()
 	app.YoutrackCommand = ResolveYoutrackCommand()
 	app.GitlabCommand = ResolveGitlabCommand()
+	app.GithubCommand = ResolveGithubCommand()
 	app.ExportDirectory = ResolveExportDirectory()
 	app.DefaultSnoozeMinutes = ResolveDefaultSnoozeMinutes()
 	app.WorkdayStart = ResolveWorkdayStart()
@@ -826,6 +876,12 @@ func main() {
 		}
 		if cfg.NotificationPreviewLen != nil {
 			app.NotificationPreviewLen = *cfg.NotificationPreviewLen
+		}
+		if cfg.NotificationSoundEnabled != nil {
+			app.NotificationSoundEnabled = *cfg.NotificationSoundEnabled
+		}
+		if cfg.NotificationSoundFile != nil {
+			app.NotificationSoundFile = *cfg.NotificationSoundFile
 		}
 		if cfg.ChatIconTheme != nil {
 			app.ChatIconTheme = *cfg.ChatIconTheme

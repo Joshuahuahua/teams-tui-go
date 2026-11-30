@@ -1,5 +1,134 @@
 # Changelog
 
+## [1.4.3] - 2026-11-03
+
+### Features
+
+- *(ui)* **Open the first unread chat when leaving sleep** - ([6e7e95b](https://github.com/nospor/teams-tui-go/commit/6e7e95b1e9378efe082362e131441bd2605a2951))
+
+
+> Enter in sleep mode jumps to the topmost unread chat in the sidebar, and
+> returns to the conversation open before sleep only when nothing is
+> unread.
+
+
+
+### Miscellaneous Tasks
+
+- **Update CHANGELOG.md for v1.4.2 [skip ci]** - ([ff34ea1](https://github.com/nospor/teams-tui-go/commit/ff34ea125323750e41132f017984b1469e7a61bc))
+
+
+
+## [1.4.2] - 2026-10-21
+
+### Bug Fixes
+
+- *(compose)* **Keep the caret on the wrapped row after emoticon replacement** - ([f7600c2](https://github.com/nospor/teams-tui-go/commit/f7600c225cfb73207c1ef1b4333bea5e41187adf))
+
+
+
+### Miscellaneous Tasks
+
+- **Update CHANGELOG.md for v1.4.1 [skip ci]** - ([fb6e6dd](https://github.com/nospor/teams-tui-go/commit/fb6e6dd8e4c85cb8c8fc82032a23b59717cbf616))
+
+
+
+## [1.4.1] - 2026-10-19
+
+### Bug Fixes
+
+- *(compose)* **Keep mention detection on the real cursor after soft wrap** - ([fd31d4a](https://github.com/nospor/teams-tui-go/commit/fd31d4af42a91dd6435cd644abb2da312f357921))
+
+
+
+### Miscellaneous Tasks
+
+- **Update CHANGELOG.md for v1.4.0 [skip ci]** - ([912788b](https://github.com/nospor/teams-tui-go/commit/912788bb34b33bb4363ab7c6def4b2faf7fefd2a))
+
+
+
+## [1.4.0] - 2026-10-19
+
+### Bug Fixes
+
+- *(chats)* **Load and notify the full burst for an inactive chat** - ([b4f3596](https://github.com/nospor/teams-tui-go/commit/b4f359630e0c47bf4896e60e68e275997a1adf3c))
+
+
+> The chat list only carries the newest preview, so a quiet chat showed
+> and notified that one message until a later fetch filled the rest. Fetch
+> the recent page when the preview changes, and send one toast that counts
+> every new message.
+
+
+
+### Miscellaneous Tasks
+
+- **Update CHANGELOG.md for v1.3.9 [skip ci]** - ([35f2a62](https://github.com/nospor/teams-tui-go/commit/35f2a620e600aff6a444467e674b50667c53901a))
+
+
+
+## [1.3.9] - 2026-10-15
+
+### Features
+
+- *(ui)* **Resume the slept conversation with Enter** - ([a37c16f](https://github.com/nospor/teams-tui-go/commit/a37c16f2e5db6f6c08ed1912beff57e20e0a75bf))
+
+
+
+### Miscellaneous Tasks
+
+- **Update CHANGELOG.md for v1.3.8 [skip ci]** - ([2e5879f](https://github.com/nospor/teams-tui-go/commit/2e5879f29fb3698de736190fd90c93a6c1e4ad72))
+
+
+
+## [1.3.8] - 2026-10-07
+
+### Features
+
+- *(urls)* **Open GitHub links with github_command** - ([dda9322](https://github.com/nospor/teams-tui-go/commit/dda932298db6be5db0c491fd1858add666dd59e6))
+
+
+
+### Miscellaneous Tasks
+
+- **Update CHANGELOG.md for v1.3.7 [skip ci]** - ([9a122ef](https://github.com/nospor/teams-tui-go/commit/9a122ef6269e23d6cfebf59071a856de8d0131a1))
+
+
+
+## [1.3.7] - 2026-10-07
+
+### Features
+
+- *(notifications)* **Play an optional Linux paplay sound with desktop toasts** - ([6a44488](https://github.com/nospor/teams-tui-go/commit/6a44488ef400421d098affa9071ed70ac552eb85))
+
+
+
+### Miscellaneous Tasks
+
+- **Update CHANGELOG.md for v1.3.6 [skip ci]** - ([0c6dfd1](https://github.com/nospor/teams-tui-go/commit/0c6dfd18cc8531af5ba3d3a7deafb8b151122491))
+
+
+
+## [1.3.6] - 2026-09-30
+
+### Features
+
+- *(filepicker)* **Add zoxide directory jump in attach file browser** - ([b4c8782](https://github.com/nospor/teams-tui-go/commit/b4c8782a225a67e291c7d0b8a19af04dbaaba735))
+
+
+
+### Bug Fixes
+
+- **Fix file picker panic when directory listing shrinks during navigation.** - ([1a6d4cb](https://github.com/nospor/teams-tui-go/commit/1a6d4cbe219807fe2a81f841cdf74d5db78a5415))
+
+
+
+### Miscellaneous Tasks
+
+- **Update CHANGELOG.md for v1.3.5 [skip ci]** - ([46d9ce0](https://github.com/nospor/teams-tui-go/commit/46d9ce07d591bbf82378f1bc5bc8a394eaab7248))
+
+
+
 ## [1.3.5] - 2026-09-29
 
 ### Bug Fixes

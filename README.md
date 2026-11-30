@@ -20,7 +20,7 @@ Authenticates via **OAuth2 Device Code Flow** (no browser redirect needed), fetc
 - 📋 **Clipboard Image Pasting** — paste images from your system clipboard directly into the compose text field using **Ctrl+V** (automatically base64 encoded and sent as inline HTML attachments)
 - 🗣️ **@Mentions & Autocomplete** — mention users in your messages. Typing `@` displays a dropdown list of chat/channel members. Navigate with Up/Down/Tab/Shift+Tab and press Enter to autocomplete the name. Mentions are sent as native Microsoft Teams mentions.
 - 🔔 Notification modes: None / Console (BEL + visual bell) / System (desktop) / Both
-- 🔄 Smart Background Polling & Sleep Mode — active chat messages poll every 3 s and chat list updates every 15 s. Polling auto-pauses when the terminal window is unfocused (blurred) or when you manually enter sleep mode via the `Esc` key.
+- 🔄 Smart Background Polling & Sleep Mode — active chat messages poll every 3 s and chat list updates every 15 s. Polling auto-pauses when the terminal window is unfocused (blurred) or when you manually enter sleep mode via the `Esc` key. `Enter` opens the first unread chat, or the conversation that was open when you went to sleep if nothing is unread.
 - 😊 Emoticon Auto-replacement — popular text emoticons (like `:)`, `:D`, `<3`) are automatically converted to Unicode emojis
 - 😀 Emoji Shortcodes — type `:name:` (e.g. `:smile:`, `:fire:`, `:+1:`) anywhere in a message; shortcodes are converted to the matching Unicode emoji when the message is sent (not live as you type), covering the full GitHub/Slack-style shortcode set, plus a few aliases for names Teams' own picker uses instead (e.g. `:splat:` → `:splatter:`, `:daydreaming:` → `:face_in_clouds:`)
 - 🔍 Search History — search messages in the current chat (`Ctrl+F`) with literal/regexp components, recursively loading history in the background
@@ -108,11 +108,15 @@ By default the app uses Microsoft's public Teams client ID. To use your own Azur
   {
     "notification_mode": "System",
     "notification_show_preview": true,
-    "notification_preview_len": 80
+    "notification_preview_len": 80,
+    "notification_sound_enabled": true,
+    "notification_sound_file": "/usr/share/sounds/freedesktop/stereo/message-new-instant.oga"
   }
   ```
   - `notification_show_preview`: Set to `true` to include the message content in the desktop notification.
   - `notification_preview_len`: The maximum number of characters to show in the preview.
+  - `notification_sound_enabled`: Linux only. Set to `true` to play a sound with `paplay` when a System/Both desktop notification is sent. Requires `paplay` (PulseAudio or PipeWire). Ignored on macOS and Windows.
+  - `notification_sound_file`: Path to the `.oga`/`.ogg`/`.wav` file played by `paplay`. Default is `/usr/share/sounds/freedesktop/stereo/message-new-instant.oga`. `~/` is expanded. An empty path skips playback.
 
 ### Message Limit
 Configure how many messages to fetch when opening a chat in `~/.config/teams-tui-go/config.json`:
@@ -212,12 +216,14 @@ Configure the commands used to open URLs when pressing `o` on a message or from 
   {
     "browser_command": "xdg-open",
     "youtrack_command": "yt-tui",
-    "gitlab_command": "gitlab-tui"
+    "gitlab_command": "gitlab-tui",
+    "github_command": "github-tui"
   }
   ```
   - `browser_command`: The command used to open general URLs (default: `"xdg-open"`, but you can specify e.g. `"firefox"` or `"google-chrome"`). This key is always initialized in `config.json`.
   - `youtrack_command`: The optional command to open YouTrack URLs (default: `"yt-tui"`, but you can specify e.g. `"youtrack-cli"` or `"yt-cli"`). If a URL contains `"youtrack"`, this command is executed. Useful with tools like [yt-tui](https://github.com/nospor/yt-tui).
   - `gitlab_command`: The optional command to open GitLab URLs (default: `"gitlab-tui"`). If a URL contains `"gitlab"` (for example, merge requests, pipelines, or jobs), this command is executed. Useful with tools like [gitlab-tui](https://github.com/nospor/gitlab-tui).
+  - `github_command`: The optional command to open GitHub URLs (default: `"github-tui"`). If a URL contains `"github"` (for example, pull requests or issues), this command is executed. Useful with tools like github-tui.
 
 ### Image Viewer
 Configure a dedicated image viewer used when pressing `Enter` on an image attachment (inside the `v` popup with `Tab` to enter attachment cursor mode).
@@ -404,6 +410,7 @@ When `file_upload_enabled` is set to `true` in `config.json`, you can attach sma
 - In compose mode (`i`), press **`Ctrl+f`** to open the offline file browser overlay.
 - Navigate directories using `j`/`k` (or arrow keys) and enter directories with `Enter`. Move to parent directories via `..`.
 - Press `.` to toggle the display of hidden files/folders (e.g. `.config`, `.cache`).
+- Press **`z`** to open a zoxide directory jump overlay (type to filter; use **↑/↓** to move the selection; **Esc** returns to the file browser; requires the [`zoxide`](https://github.com/ajeetdsouza/zoxide) CLI on your `PATH`).
 - Highlight a file and press **`Enter`** to select and attach it.
 - A placeholder like `[File: filename.ext]` is inserted into the textarea. You can move, copy, or delete it to control inline message rendering.
 - When sending the message, files are automatically uploaded to OneDrive (for chats) or SharePoint (for channels) and attached as reference attachments to the message.
@@ -462,6 +469,7 @@ If two actions in the same mode are given the same key, the one you set explicit
 | `chat_search`   | `ctrl+p`      | Search chats and loaded messages      |
 | `search`        | `ctrl+f`      | Search history                        |
 | `sleep`         | `esc`         | Clear highlights, or enter sleep mode |
+| `resume`        | `enter`       | Open the first unread chat, or the one from before sleep (while asleep) |
 | `messages`      | `m`, `enter`  | Select a message                      |
 | `favourite`     | `f`           | Toggle favourite                      |
 | `actions`       | `a`           | Open chat actions popup               |
@@ -627,6 +635,7 @@ Only these keys are commands. Everything else is typed into the message.
 | `sort` | `s`, `ctrl+s` | Change sort type |
 | `sort_order` | `o`, `ctrl+o` | Toggle sort order |
 | `hidden` | `.` | Toggle hidden files |
+| `zoxide` | `z` | Jump to a directory from zoxide (requires `zoxide` on PATH) |
 | `close` | `esc`, `q` | Cancel |
 
 ### chat_actions

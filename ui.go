@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -44,6 +45,13 @@ type MsgFileAttached struct {
 	ContentType string
 	Data        []byte
 	Err         error
+}
+
+// MsgZoxideDirsLoaded is sent when zoxide query -l completes for the file picker overlay.
+type MsgZoxideDirsLoaded struct {
+	Query string
+	Paths []string
+	Err   error
 }
 
 // MsgMessagesLoaded is sent when messages for a specific chat have loaded.
@@ -115,6 +123,21 @@ type MsgBackgroundMessagesLoaded struct {
 type MsgPollReactionsLoaded struct {
 	Results map[string][]Message
 }
+
+// MsgGapMessagesLoaded is the recent message page for an inactive chat whose
+// lastMessagePreview changed. OK is false when the fetch failed; the chat
+// stays dirty so opening it retries.
+type MsgGapMessagesLoaded struct {
+	ChatID   string
+	Messages []Message
+	NextLink string
+	OK       bool
+}
+
+// maxConcurrentGapFetches caps how many inactive chats fetch a recent message
+// page at once after a chat-list refresh. Only chats whose preview changed
+// are queued.
+const maxConcurrentGapFetches = 5
 
 // MsgPresenceLoaded is sent when a user's presence status has been fetched.
 type MsgPresenceLoaded struct {
@@ -267,6 +290,16 @@ type Model struct {
 	// Timer tracking for reaction polling.
 	lastReactionPoll time.Time
 
+	// gapFetchQueue lists inactive chats that need a recent message page
+	// because the chat list only reported a new lastMessagePreview.
+	// gapFetchInFlight is the subset currently being fetched.
+	gapFetchQueue    []string
+	gapFetchInFlight map[string]bool
+
+	// pendingBurstNotify holds the cutoff for a chat whose preview changed
+	// and whose notification waits until the recent message page arrives.
+	pendingBurstNotify map[string]burstNotify
+
 	// Track application focus.
 	focused bool
 
@@ -312,6 +345,14 @@ type Model struct {
 	// -1 means focus is in the chat list (default).
 	channelSelectedIndex int
 
+	// Conversation open when sleep started. Enter restores it by id.
+	// A channel id means channel mode was active; the chat id is the sidebar
+	// chat underneath it, or the open chat when no channel was selected.
+	// A second Esc while already asleep leaves these unchanged.
+	sleepReturnChatID    string
+	sleepReturnTeamID    string
+	sleepReturnChannelID string
+
 	// Transient all-chat inventory for global search (`c`). Not shown in the
 	// sidebar until a result is opened.
 	searchChatInventory        []Chat
@@ -319,7 +360,8 @@ type Model struct {
 	searchChatInventoryLoading bool
 
 	// File picker for browsing/attaching files from computer.
-	filepicker filepicker.Model
+	filepicker  filepicker.Model
+	zoxideInput textinput.Model
 
 	lastWrittenMessages  int
 	lastWrittenReactions int
@@ -400,6 +442,11 @@ func NewModel(app *App, clientID, userID string) Model {
 	fp.Styles.Selected = lipgloss.NewStyle().Foreground(colGreen).Bold(true)
 	fp.Styles.Permission = lipgloss.NewStyle().Foreground(colDimGray)
 
+	zi := textinput.New()
+	zi.Placeholder = "Filter zoxide directories..."
+	zi.CharLimit = 200
+	zi.Width = 40
+
 	m := Model{
 		app:                  app,
 		clientID:             clientID,
@@ -415,6 +462,8 @@ func NewModel(app *App, clientID, userID string) Model {
 		lastReadReactions:    make(map[string]map[string]bool),
 		reactionsInitialized: make(map[string]bool),
 		notifiedReactions:    make(map[string]map[string]bool),
+		gapFetchInFlight:     make(map[string]bool),
+		pendingBurstNotify:   make(map[string]burstNotify),
 		pendingEdits:         make(map[string]string),
 		favourites:           make(map[string]bool),
 		snoozed:              make(map[string]time.Time),
@@ -426,11 +475,13 @@ func NewModel(app *App, clientID, userID string) Model {
 		focused:              true,
 		channelSelectedIndex: -1,
 		filepicker:           fp,
+		zoxideInput:          zi,
 		lastWrittenMessages:  -1,
 		lastWrittenReactions: -1,
 		viewCache:            &viewCache{dirty: true},
 	}
 	m.syncFilePickerKeys()
+	m.app.MessagesConversationID = m.activeConversationID()
 	return m
 }
 
@@ -642,6 +693,7 @@ func (m Model) updateInternal(msg tea.Msg) (Model, tea.Cmd) {
 				continue
 			}
 			prevID, ok := m.lastMsgID[c.ID]
+			prevTime := m.lastMsgTime[c.ID]
 			newID := c.LastMessagePreview.ID
 
 			newTime, _ := time.Parse(time.RFC3339Nano, c.LastMessagePreview.CreatedDateTime)
@@ -654,33 +706,6 @@ func (m Model) updateInternal(msg tea.Msg) (Model, tea.Cmd) {
 				m.lastMsgTime[c.ID] = newTime
 				m.app.ChatCacheDirty[c.ID] = true
 
-				// Save/cache the new message immediately so it's visible if we navigate to the chat.
-				m.app.HistoryMessages[c.ID] = mergeHistoryMessages(m.app.HistoryMessages[c.ID], []Message{*c.LastMessagePreview})
-
-				existingCached := m.app.CachedMessages[c.ID]
-				if len(existingCached) > 0 {
-					foundInCache := false
-					for _, cm := range existingCached {
-						if cm.ID == c.LastMessagePreview.ID {
-							foundInCache = true
-							break
-						}
-					}
-					if !foundInCache {
-						existingCached = append([]Message{*c.LastMessagePreview}, existingCached...)
-						sort.Slice(existingCached, func(i, j int) bool {
-							return existingCached[i].CreatedDateTime > existingCached[j].CreatedDateTime
-						})
-						m.app.CachedMessages[c.ID] = existingCached
-					}
-				} else {
-					m.app.CachedMessages[c.ID] = []Message{*c.LastMessagePreview}
-				}
-
-				if m.app.Features.SqliteEnabled {
-					go SaveMessages(c.ID, []Message{*c.LastMessagePreview})
-				}
-
 				// Determine if it was sent by us.
 				isOwnMsg := false
 				if m.app.CurrentUserName != nil && c.LastMessagePreview.From != nil &&
@@ -691,15 +716,21 @@ func (m Model) updateInternal(msg tea.Msg) (Model, tea.Cmd) {
 					m.wakeChat(c.ID)
 				}
 
+				// The chat list carries only the newest preview. The open,
+				// focused chat can show that one line immediately; its message
+				// refresh below replaces it with the full page. Every other
+				// chat waits for a recent-page fetch so the cache is not left
+				// holding just the last new message.
+				isSelectedChat := false
 				isActiveChat := false
 				if m.channelSelectedIndex < 0 {
-					if selChat := m.app.GetSelectedChat(); selChat != nil && selChat.ID == c.ID && m.focused {
-						isActiveChat = true
+					if selChat := m.app.GetSelectedChat(); selChat != nil && selChat.ID == c.ID {
+						isSelectedChat = true
+						isActiveChat = m.focused
 					}
 				}
 
 				if isActiveChat {
-					// Append/merge into active messages list as well so it's shown immediately
 					existingMsgs := m.app.Messages
 					foundInActive := false
 					for _, am := range existingMsgs {
@@ -715,6 +746,8 @@ func (m Model) updateInternal(msg tea.Msg) (Model, tea.Cmd) {
 						})
 						m.app.Messages = existingMsgs
 					}
+				} else if !isSelectedChat {
+					m = m.enqueueGapFetch(c.ID)
 				}
 
 				if isOwnMsg || isActiveChat {
@@ -728,7 +761,6 @@ func (m Model) updateInternal(msg tea.Msg) (Model, tea.Cmd) {
 						}(), c.ID, m.userID)
 					}
 				} else {
-					m.unreadCount[c.ID]++
 					// Track the unread message ID locally to ensure isUnread returns true
 					if isBrandNewChat {
 						m.lastReadMsgID[c.ID] = ""
@@ -736,21 +768,13 @@ func (m Model) updateInternal(msg tea.Msg) (Model, tea.Cmd) {
 						m.lastReadMsgID[c.ID] = prevID
 					}
 
-					// Trigger notification.
-					senderName := c.LastMessagePreview.SenderName()
-
-					// Build a temporary Message object for notification.
-					tempMsg := Message{
-						ID:              newID,
-						CreatedDateTime: c.LastMessagePreview.CreatedDateTime,
-						MessageType:     c.LastMessagePreview.MessageType,
-						Subject:         c.LastMessagePreview.Subject,
-						Summary:         c.LastMessagePreview.Summary,
-						From:            c.LastMessagePreview.From,
-						Body:            c.LastMessagePreview.Body,
-						EventDetail:     c.LastMessagePreview.EventDetail,
+					// The preview is only the newest message. Hold the toast until the
+					// recent page arrives so one notification can list the burst.
+					notBefore := prevTime
+					if !ok || prevTime.IsZero() {
+						notBefore = m.app.AppStartTime
 					}
-					m.notify(senderName, tempMsg)
+					m.noteBurstNotify(c.ID, prevID, notBefore, *c.LastMessagePreview)
 					m.promoteChat(c.ID)
 				}
 			} else if !ok || (ok && m.lastMsgTime[c.ID].IsZero()) {
@@ -799,6 +823,10 @@ func (m Model) updateInternal(msg tea.Msg) (Model, tea.Cmd) {
 				}
 			}
 		}
+
+		var gapCmd tea.Cmd
+		m, gapCmd = m.drainGapFetches()
+		cmds = append(cmds, gapCmd)
 
 		// Build stable order.
 		m = m.mergeChats(m.latestChats)
@@ -926,6 +954,39 @@ func (m Model) updateInternal(msg tea.Msg) (Model, tea.Cmd) {
 			}
 		}
 
+	// ── Recent page for an inactive chat with a new preview ─────────────
+	case MsgGapMessagesLoaded:
+		if m.gapFetchInFlight != nil {
+			delete(m.gapFetchInFlight, msg.ChatID)
+		}
+		selected := m.app.GetSelectedChat()
+		viewing := m.channelSelectedIndex < 0 && selected != nil && selected.ID == msg.ChatID
+		if msg.OK && len(msg.Messages) > 0 {
+			m = m.updateCachedMessages(msg.ChatID, msg.Messages)
+			m.app.ChatMessagesLoadedOnce[msg.ChatID] = true
+			m.app.ChatCacheDirty[msg.ChatID] = false
+			m.app.CachedNextLink[msg.ChatID] = msg.NextLink
+			if viewing {
+				m.app.NextLink = msg.NextLink
+				m.app.SetLoadingMessages(false)
+				if m.app.SnapToBottom && !m.app.MessageSelectionMode {
+					m.updateScroll()
+				}
+			}
+			m.flushBurstNotify(msg.ChatID, msg.Messages)
+		} else if viewing {
+			// The open path skipped its own fetch because this one was in
+			// flight. Retry now that the slot has failed. The toast waits
+			// for that page.
+			m.app.SetLoadingMessages(true)
+			cmds = append(cmds, loadMessagesCmd(m.clientID, msg.ChatID))
+		} else {
+			m.flushBurstNotify(msg.ChatID, nil)
+		}
+		var gapCmd tea.Cmd
+		m, gapCmd = m.drainGapFetches()
+		cmds = append(cmds, gapCmd)
+
 	// ── Messages loaded ──────────────────────────────────────────────────
 	case MsgMessagesLoaded:
 		// Always update the cache for the chat that was loaded, even if the
@@ -970,6 +1031,10 @@ func (m Model) updateInternal(msg tea.Msg) (Model, tea.Cmd) {
 				}
 			}
 		}
+		_, hadBurst := m.pendingBurstNotify[loadedChatID]
+		if len(msg.Messages) > 0 {
+			m.flushBurstNotify(loadedChatID, msg.Messages)
+		}
 		// Discard UI update if the selected chat changed since we issued the load,
 		// or if we're now viewing a Teams channel instead.
 		selected := m.app.GetSelectedChat()
@@ -977,6 +1042,7 @@ func (m Model) updateInternal(msg tea.Msg) (Model, tea.Cmd) {
 			break
 		}
 		m.app.SetLoadingMessages(false)
+		m.app.ActivateConversation(loadedChatID)
 		prev := m.app.Messages
 		// Only update if content changed.
 		if !messagesEqual(prev, msg.Messages) {
@@ -1060,10 +1126,11 @@ func (m Model) updateInternal(msg tea.Msg) (Model, tea.Cmd) {
 
 					if newLastID != "" {
 						old, ok := m.lastMsgID[chat.ID]
-						if !ok || m.lastMsgTime[chat.ID].IsZero() {
+						oldTime := m.lastMsgTime[chat.ID]
+						if !ok || oldTime.IsZero() {
 							m.lastMsgID[chat.ID] = newLastID
 							m.lastMsgTime[chat.ID] = newTime
-						} else if old != newLastID && newTime.After(m.lastMsgTime[chat.ID].Add(time.Second)) {
+						} else if old != newLastID && newTime.After(oldTime.Add(time.Second)) {
 							m.lastMsgID[chat.ID] = newLastID
 							m.lastMsgTime[chat.ID] = newTime
 							m.promoteChat(chat.ID)
@@ -1078,20 +1145,21 @@ func (m Model) updateInternal(msg tea.Msg) (Model, tea.Cmd) {
 										return t
 									}(), chat.ID, m.userID)
 								}
-							} else {
-								// Trigger notification if blurred, and mark as unread locally
+							} else if !hadBurst {
+								// Chat-list bursts are notified when their page
+								// arrives. This path is the blurred chat's own
+								// message poll, which already has every new line.
 								m.lastReadMsgID[chat.ID] = old
-								added := 0
-								for _, nm := range msg.Messages {
-									if nm.ID == old {
-										break
-									}
+								fresh := newerMessages(msg.Messages, old, oldTime)
+								if len(fresh) == 0 {
+									fresh = []Message{latestMsg}
+								}
+								for _, nm := range fresh {
 									if !m.isOwn(nm) {
-										added++
+										m.unreadCount[chat.ID]++
 									}
 								}
-								m.unreadCount[chat.ID] += max(added, 1)
-								m.notify(latestMsg.SenderName(), latestMsg)
+								m.notifyBurst(chat.ID, fresh)
 							}
 						}
 					}
@@ -1114,7 +1182,7 @@ func (m Model) updateInternal(msg tea.Msg) (Model, tea.Cmd) {
 	// ── More messages loaded (pagination) ───────────────────────────────
 	case MsgMoreMessagesLoaded:
 		convID := m.activeConversationID()
-		if msg.ConversationID != convID || convID == "" {
+		if msg.ConversationID != convID || convID == "" || m.app.MessagesConversationID != convID {
 			break
 		}
 
@@ -1428,6 +1496,28 @@ func (m Model) updateInternal(msg tea.Msg) (Model, tea.Cmd) {
 			m.app.SetStatus("Profile unavailable: "+msg.Err.Error(), 4*time.Second)
 		}
 
+	// ── Zoxide directory list ───────────────────────────────────
+	case MsgZoxideDirsLoaded:
+		if !m.app.FilePickerZoxideMode {
+			break
+		}
+		if msg.Query != m.zoxideInput.Value() {
+			break
+		}
+		m.app.FilePickerZoxideLoading = false
+		if msg.Err != nil {
+			m.app.FilePickerZoxidePaths = nil
+			if errors.Is(msg.Err, ErrZoxideNotInstalled) {
+				m.app.FilePickerZoxideError = "zoxide is not installed (no zoxide binary in PATH)"
+			} else {
+				m.app.FilePickerZoxideError = msg.Err.Error()
+			}
+		} else {
+			m.app.FilePickerZoxideError = ""
+			m.app.FilePickerZoxidePaths = msg.Paths
+		}
+		m.clampFilePickerZoxideSelection()
+
 	// ── File downloaded ─────────────────────────────────────────
 	case MsgFileDownloaded:
 		if msg.Err == nil {
@@ -1530,9 +1620,10 @@ func (m Model) updateInternal(msg tea.Msg) (Model, tea.Cmd) {
 	// ── Channel messages loaded ──────────────────────────────────
 	case MsgChannelMessagesLoaded:
 		if msg.Err != nil {
-			m.app.SetStatus("Channel messages unavailable: "+msg.Err.Error(), 5*time.Second)
-			m.app.SelectedChannelTeamID = ""
-			m.app.SelectedChannelID = ""
+			if m.channelSelectedIndex >= 0 && msg.ChannelID == m.app.SelectedChannelID && msg.TeamID == m.app.SelectedChannelTeamID {
+				m.app.SetStatus("Channel messages unavailable: "+msg.Err.Error(), 5*time.Second)
+				m.app.SetLoadingMessages(false)
+			}
 		} else {
 			// Cache messages and next link
 			if len(msg.Messages) > 0 {
@@ -1576,6 +1667,7 @@ func (m Model) updateInternal(msg tea.Msg) (Model, tea.Cmd) {
 				msg.ChannelID == m.app.SelectedChannelID)
 
 			if isActiveChannel {
+				m.app.ActivateConversation(msg.ChannelID)
 				prev := m.app.Messages
 				if !messagesEqual(prev, msg.Messages) {
 					m.app.SetMessages(msg.Messages, msg.NextLink)
@@ -1692,21 +1784,7 @@ func (m Model) updateInternal(msg tea.Msg) (Model, tea.Cmd) {
 
 			newVal := m.textarea.Value()
 			if oldVal != newVal {
-				replaced := replaceEmoticons(newVal)
-				if replaced != newVal {
-					// In bubbles/textarea v1.0.0, we can get the current column offset.
-					// SetValue resets the cursor to the start, so we attempt to restore it.
-					// For multi-line messages, we fallback to moving the cursor to the end
-					// to avoid jumping to the wrong line.
-					col := m.textarea.LineInfo().ColumnOffset
-					diff := len([]rune(newVal)) - len([]rune(replaced))
-					m.textarea.SetValue(replaced)
-					if m.textarea.LineCount() <= 1 {
-						m.textarea.SetCursor(col - diff)
-					} else {
-						m.textarea.CursorEnd()
-					}
-				}
+				m.textarea = replaceComposerEmoticons(m.textarea)
 			}
 			m.app.InputBuffer = m.textarea.Value()
 		}
@@ -1778,6 +1856,9 @@ func (m Model) updateInternal(msg tea.Msg) (Model, tea.Cmd) {
 
 // handleKey processes keyboard input and returns the updated model + command.
 func (m Model) handleKey(msg tea.KeyMsg) (Model, tea.Cmd) {
+	if m.app.FilePickerZoxideMode {
+		return m.handleFilePickerZoxideKey(msg)
+	}
 	if m.app.FilePickerPopupMode {
 		return m.handleFilePickerKey(msg)
 	}
@@ -2051,6 +2132,7 @@ func (m Model) handleNormalModeKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 			m.app.SearchQuery = ""
 			m.app.SetStatus("Highlights cleared.", 3*time.Second)
 		} else {
+			m = m.rememberSleepTarget()
 			m.app.SelectedIndex = -1
 			m.channelSelectedIndex = -1
 			m.app.SelectedChannelTeamID = ""
@@ -2058,8 +2140,15 @@ func (m Model) handleNormalModeKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 			m.app.Messages = nil
 			m.app.NextLink = ""
 			m.app.SetLoadingMessages(false)
-			m.app.SetStatus("💤 Entered sleep mode. No chat active.", 3*time.Second)
+			if label := m.sleepReturnLabel(); label != "" {
+				m.app.SetStatus(fmt.Sprintf("💤 Sleep. %s opens the first unread chat, or returns to %s.", FormatKeys(k.Resume, "/"), label), 4*time.Second)
+			} else {
+				m.app.SetStatus(fmt.Sprintf("💤 Sleep. %s opens the first unread chat.", FormatKeys(k.Resume, "/")), 3*time.Second)
+			}
 		}
+
+	case pressed(msg, k.Resume) && m.app.SelectedIndex < 0 && m.channelSelectedIndex < 0:
+		return m.resumeSleep()
 
 	case pressed(msg, k.PageUp):
 		if m.app.SelectedIndex < 0 && m.channelSelectedIndex < 0 {
@@ -2333,7 +2422,9 @@ func (m Model) handleInputModeKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 	case pressed(msg, k.Attach):
 		if m.app.Features.FileUpload {
 			m.app.FilePickerPopupMode = true
-			return m, m.filepicker.Init()
+			var cmd tea.Cmd
+			m.filepicker, cmd = m.filepicker.ScheduleReadDir()
+			return m, cmd
 		}
 		return m, nil
 
@@ -2743,7 +2834,7 @@ func (m Model) handleMessageSelectionModeKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 					m.app.SetStatus("No URLs found in message", 3*time.Second)
 				} else if len(urls) == 1 {
 					m.app.MessageSelectionMode = false
-					return m, openURLCmd(urls[0], m.app.BrowserCommand, m.app.YoutrackCommand, m.app.GitlabCommand)
+					return m, openURLCmd(urls[0], m.app.BrowserCommand, m.app.YoutrackCommand, m.app.GitlabCommand, m.app.GithubCommand)
 				} else {
 					m.app.UrlSelectionMode = true
 					m.app.UrlSelectionOpenMode = true
@@ -2932,7 +3023,7 @@ func (m Model) updateUrlSelection(msg tea.KeyMsg) (Model, tea.Cmd) {
 		m.app.UrlSelectionMode = false
 		m.app.MessageSelectionMode = false
 		if m.app.UrlSelectionOpenMode {
-			return m, openURLCmd(url, m.app.BrowserCommand, m.app.YoutrackCommand, m.app.GitlabCommand)
+			return m, openURLCmd(url, m.app.BrowserCommand, m.app.YoutrackCommand, m.app.GitlabCommand, m.app.GithubCommand)
 		} else {
 			if err := clipboard.WriteAll(url); err == nil {
 				m.app.SetStatus("URL copied to clipboard", 3*time.Second)
@@ -2955,7 +3046,7 @@ func (m Model) updateUrlSelection(msg tea.KeyMsg) (Model, tea.Cmd) {
 			url := m.app.UrlsInMessage[m.app.UrlSelectedIndex]
 			m.app.UrlSelectionMode = false
 			m.app.MessageSelectionMode = false
-			return m, openURLCmd(url, m.app.BrowserCommand, m.app.YoutrackCommand, m.app.GitlabCommand)
+			return m, openURLCmd(url, m.app.BrowserCommand, m.app.YoutrackCommand, m.app.GitlabCommand, m.app.GithubCommand)
 		}
 	}
 	return m, nil
@@ -2983,7 +3074,7 @@ func (m Model) handleUrlSelectionModeKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 		m.app.UrlSelectionMode = false
 		m.app.MessageSelectionMode = false
 		if m.app.UrlSelectionOpenMode {
-			return m, openURLCmd(url, m.app.BrowserCommand, m.app.YoutrackCommand, m.app.GitlabCommand)
+			return m, openURLCmd(url, m.app.BrowserCommand, m.app.YoutrackCommand, m.app.GitlabCommand, m.app.GithubCommand)
 		} else {
 			if err := clipboard.WriteAll(url); err == nil {
 				m.app.SetStatus("URL copied to clipboard", 3*time.Second)
@@ -3006,7 +3097,7 @@ func (m Model) handleUrlSelectionModeKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 			url := m.app.UrlsInMessage[m.app.UrlSelectedIndex]
 			m.app.UrlSelectionMode = false
 			m.app.MessageSelectionMode = false
-			return m, openURLCmd(url, m.app.BrowserCommand, m.app.YoutrackCommand, m.app.GitlabCommand)
+			return m, openURLCmd(url, m.app.BrowserCommand, m.app.YoutrackCommand, m.app.GitlabCommand, m.app.GithubCommand)
 		}
 	}
 	return m, nil
@@ -3015,14 +3106,28 @@ func (m Model) handleUrlSelectionModeKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 // Update is the Bubble Tea update function — processes messages and returns
 // the new model plus any commands.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	var beforeCmd tea.Cmd
+	changedBefore := m.app.MessagesConversationID != m.activeConversationID()
+	if changedBefore {
+		m, beforeCmd = m.reconcileConversation()
+	}
 	updatedModel, cmd := m.updateInternal(msg)
+	if beforeCmd != nil {
+		cmd = tea.Batch(beforeCmd, cmd)
+	}
+	var selectionCmd tea.Cmd
+	changedOwner := updatedModel.app.MessagesConversationID != updatedModel.activeConversationID()
+	if changedOwner {
+		updatedModel, selectionCmd = updatedModel.reconcileConversation()
+		cmd = tea.Batch(cmd, selectionCmd)
+	}
 
 	// A heartbeat tick that changed nothing cannot have changed the unread
 	// counts or the rendered view either, so skip both. Everything else falls
 	// through to the full path — defaulting to "do the work" keeps this safe
 	// when new message types are added.
 	_, isTick := msg.(MsgTick)
-	idleTick := isTick && !updatedModel.tickDidWork
+	idleTick := isTick && !updatedModel.tickDidWork && !changedOwner && !changedBefore
 	_, isFrame := msg.(MsgPreviewFrame)
 
 	if isFrame && updatedModel.viewCache != nil {
@@ -3164,7 +3269,12 @@ func (m Model) renderView() string {
 		if popupH < 15 {
 			popupH = 15
 		}
-		modal := m.renderFilePickerPopup(popupW, popupH)
+		var modal string
+		if m.app.FilePickerZoxideMode {
+			modal = m.renderFilePickerZoxidePopup(popupW, popupH)
+		} else {
+			modal = m.renderFilePickerPopup(popupW, popupH)
+		}
 		result = lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, modal)
 	} else if m.app.UserSearchPopupMode {
 		popupW := m.width * 85 / 100
@@ -3328,7 +3438,18 @@ func (m Model) renderView() string {
 // renderRightPanel renders the messages panel (with optional input area).
 func (m Model) renderRightPanel(w, h int) string {
 	if m.app.SelectedIndex < 0 && m.channelSelectedIndex < 0 {
-		idleMsg := fmt.Sprintf("💤 Sleep Mode\n\nNo chat selected. Polling is paused.\n\nPress %s to select a chat\nand resume polling.", slashKeys(m.app.Keys.Normal.Prev, m.app.Keys.Normal.Next))
+		nav := slashKeys(m.app.Keys.Normal.Prev, m.app.Keys.Normal.Next)
+		var idleMsg string
+		resume := FormatKeys(m.app.Keys.Normal.Resume, "/")
+		if label := m.sleepReturnLabel(); label != "" {
+			if w > 4 {
+				label = ansi.Truncate(label, w-4, "…")
+			}
+			idleMsg = fmt.Sprintf("💤 Sleep Mode\n\nPolling is paused.\n\n%s opens the first unread chat,\nor returns to\n%s\n\n%s selects another chat",
+				resume, label, nav)
+		} else {
+			idleMsg = fmt.Sprintf("💤 Sleep Mode\n\nNo chat selected. Polling is paused.\n\n%s opens the first unread chat.\n%s selects a chat and resumes polling.", resume, nav)
+		}
 		msgContent := lipgloss.Place(w, h-2, lipgloss.Center, lipgloss.Center,
 			lipgloss.NewStyle().Foreground(colDimGray).Align(lipgloss.Center).Render(idleMsg),
 		)
@@ -4886,16 +5007,24 @@ func (m Model) syncChatListSelection(prevID string) (Model, tea.Cmd) {
 	}
 	chat := m.app.GetSelectedChat()
 	if chat == nil {
-		if prevID != "" {
-			m.app.Messages = nil
-			m.app.NextLink = ""
-		}
+		m.app.ActivateConversation("")
 		return m, nil
 	}
-	if chat.ID == prevID {
+	if chat.ID == prevID && m.app.MessagesConversationID == chat.ID {
 		return m, nil
 	}
 	return m.loadChatMessages(chat.ID)
+}
+
+func (m Model) reconcileConversation() (Model, tea.Cmd) {
+	if m.activeConversationID() == "" {
+		m.app.ActivateConversation("")
+		return m, nil
+	}
+	if m.channelSelectedIndex >= 0 {
+		return m.loadChannelMessages(m.app.SelectedChannelTeamID, m.app.SelectedChannelID)
+	}
+	return m.loadChatMessages(m.app.GetSelectedChat().ID)
 }
 
 func (m Model) renderUrlSelection(w, h int) string {
@@ -4949,32 +5078,211 @@ func stripANSI(s string) string {
 	return re.ReplaceAllString(s, "")
 }
 
+// burstNotify is the cutoff captured when a chat preview changes. The toast
+// waits for the recent page so it can list every message after this point.
+type burstNotify struct {
+	PrevID    string
+	NotBefore time.Time
+	Preview   Message
+}
+
+const maxBurstNotifyLines = 3
+
 // notify triggers the appropriate notification based on the app's mode.
 func (m *Model) notify(senderName string, msg Message) {
 	body := ""
 	if m.app.NotificationShowPreview {
-		if msg.Body != nil && msg.Body.Content != nil {
-			body = stripANSI(HTMLToText(*msg.Body.Content, msg.Attachments, msg.Mentions, m.conversationNameMap()))
-			// Remove newlines and collapse spaces for a cleaner notification body.
-			body = strings.ReplaceAll(body, "\n", " ")
-			body = strings.Join(strings.Fields(body), " ")
-			if m.app.NotificationPreviewLen > 0 && utf8.RuneCountInString(body) > m.app.NotificationPreviewLen {
-				body = string([]rune(body)[:m.app.NotificationPreviewLen]) + "..."
-			}
-		}
+		body = m.messagePreviewText(msg)
 	}
+	m.notifyText(senderName, body)
+}
 
+// notifyText sends one toast. An empty body uses the desktop fallback text.
+func (m *Model) notifyText(title, body string) {
+	if m.app == nil {
+		return
+	}
 	switch m.app.NotificationMode {
 	case NotificationConsole:
 		fmt.Print("\a") // BEL
 		m.app.TriggerVisualBell()
 	case NotificationSystem:
-		go sendDesktopNotification(senderName, body)
+		go sendDesktopNotification(title, body, m.app.NotificationSoundEnabled, m.app.NotificationSoundFile)
 	case NotificationBoth:
 		fmt.Print("\a")
 		m.app.TriggerVisualBell()
-		go sendDesktopNotification(senderName, body)
+		go sendDesktopNotification(title, body, m.app.NotificationSoundEnabled, m.app.NotificationSoundFile)
 	}
+}
+
+func (m *Model) noteBurstNotify(chatID, prevID string, notBefore time.Time, preview Message) {
+	if m.pendingBurstNotify == nil {
+		m.pendingBurstNotify = make(map[string]burstNotify)
+	}
+	if existing, ok := m.pendingBurstNotify[chatID]; ok {
+		existing.Preview = preview
+		m.pendingBurstNotify[chatID] = existing
+		return
+	}
+	m.pendingBurstNotify[chatID] = burstNotify{
+		PrevID:    prevID,
+		NotBefore: notBefore,
+		Preview:   preview,
+	}
+}
+
+// flushBurstNotify sends the one toast for a preview change. Messages newer
+// than the cutoff are listed; if none match, the stored preview is used.
+// A focused view of this chat clears the pending toast without sending it.
+func (m *Model) flushBurstNotify(chatID string, msgs []Message) {
+	if m.pendingBurstNotify == nil {
+		return
+	}
+	pending, ok := m.pendingBurstNotify[chatID]
+	if !ok {
+		return
+	}
+	delete(m.pendingBurstNotify, chatID)
+	if m.focused && m.channelSelectedIndex < 0 && m.app != nil {
+		if sel := m.app.GetSelectedChat(); sel != nil && sel.ID == chatID {
+			return
+		}
+	}
+	fresh := newerMessages(msgs, pending.PrevID, pending.NotBefore)
+	if len(fresh) == 0 && pending.Preview.ID != "" {
+		fresh = []Message{pending.Preview}
+	}
+	for _, nm := range fresh {
+		if !m.isOwn(nm) {
+			m.unreadCount[chatID]++
+		}
+	}
+	m.notifyBurst(chatID, fresh)
+}
+
+func (m *Model) notifyBurst(chatID string, msgs []Message) {
+	if len(msgs) == 0 || m.app == nil {
+		return
+	}
+	ordered := append([]Message(nil), msgs...)
+	sort.Slice(ordered, func(i, j int) bool {
+		return ordered[i].CreatedDateTime < ordered[j].CreatedDateTime
+	})
+	title, body := m.formatBurst(chatID, ordered)
+	m.notifyText(title, body)
+}
+
+func (m *Model) formatBurst(chatID string, msgs []Message) (title, body string) {
+	if len(msgs) == 1 {
+		title = msgs[0].SenderName()
+	}
+	if len(msgs) != 1 || title == "" {
+		if name := m.chatDisplayName(chatID); name != "" {
+			title = name
+		}
+	}
+	if title == "" && len(msgs) > 0 {
+		title = msgs[len(msgs)-1].SenderName()
+	}
+	if len(msgs) > 1 {
+		if title == "" {
+			title = fmt.Sprintf("%d new messages", len(msgs))
+		} else {
+			title = fmt.Sprintf("%s (%d)", title, len(msgs))
+		}
+	}
+	if m.app == nil || !m.app.NotificationShowPreview {
+		if len(msgs) > 1 {
+			return title, fmt.Sprintf("%d new messages", len(msgs))
+		}
+		return title, ""
+	}
+	if len(msgs) == 1 {
+		return title, m.messagePreviewText(msgs[0])
+	}
+	shown := len(msgs)
+	extra := 0
+	if shown > maxBurstNotifyLines {
+		extra = shown - maxBurstNotifyLines
+		shown = maxBurstNotifyLines
+	}
+	lines := make([]string, 0, shown+1)
+	for i := 0; i < shown; i++ {
+		text := m.messagePreviewText(msgs[i])
+		if text == "" {
+			text = "(no text)"
+		}
+		if sender := msgs[i].SenderName(); sender != "" {
+			lines = append(lines, sender+": "+text)
+		} else {
+			lines = append(lines, text)
+		}
+	}
+	if extra > 0 {
+		lines = append(lines, fmt.Sprintf("and %d more", extra))
+	}
+	return title, strings.Join(lines, "\n")
+}
+
+func (m *Model) messagePreviewText(msg Message) string {
+	body := ""
+	if msg.IsSystemEvent() {
+		body = msg.SystemEventSummary()
+	} else if msg.Body != nil && msg.Body.Content != nil {
+		body = stripANSI(HTMLToText(*msg.Body.Content, msg.Attachments, msg.Mentions, m.conversationNameMap()))
+	}
+	body = strings.ReplaceAll(body, "\n", " ")
+	body = strings.Join(strings.Fields(body), " ")
+	if m.app != nil && m.app.NotificationPreviewLen > 0 && utf8.RuneCountInString(body) > m.app.NotificationPreviewLen {
+		body = string([]rune(body)[:m.app.NotificationPreviewLen]) + "..."
+	}
+	return body
+}
+
+func (m Model) chatDisplayName(chatID string) string {
+	nameOf := func(c Chat) string {
+		if c.ID == chatID && c.CachedDisplayName != nil {
+			return *c.CachedDisplayName
+		}
+		return ""
+	}
+	if m.app != nil {
+		for _, c := range m.app.Chats {
+			if name := nameOf(c); name != "" {
+				return name
+			}
+		}
+	}
+	for _, c := range m.latestChats {
+		if name := nameOf(c); name != "" {
+			return name
+		}
+	}
+	if m.chatListCache != nil {
+		if name := nameOf(m.chatListCache[chatID]); name != "" {
+			return name
+		}
+	}
+	return ""
+}
+
+// newerMessages returns msgs created after notBefore, excluding prevID, oldest first.
+func newerMessages(msgs []Message, prevID string, notBefore time.Time) []Message {
+	var out []Message
+	for _, msg := range msgs {
+		if prevID != "" && msg.ID == prevID {
+			continue
+		}
+		when, err := time.Parse(time.RFC3339Nano, msg.CreatedDateTime)
+		if err != nil || !when.After(notBefore) {
+			continue
+		}
+		out = append(out, msg)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return out[i].CreatedDateTime < out[j].CreatedDateTime
+	})
+	return out
 }
 
 func (m Model) chatForSearch(conversationID string) Chat {
@@ -5739,7 +6047,7 @@ func (m Model) handleSearchPopupNavigationKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 				if len(urls) == 0 {
 					m.app.SetSearchStatus("No URLs found in message", 3*time.Second)
 				} else if len(urls) == 1 {
-					return m, openURLCmd(urls[0], m.app.BrowserCommand, m.app.YoutrackCommand, m.app.GitlabCommand)
+					return m, openURLCmd(urls[0], m.app.BrowserCommand, m.app.YoutrackCommand, m.app.GitlabCommand, m.app.GithubCommand)
 				} else {
 					m.app.UrlSelectionMode = true
 					m.app.UrlSelectionOpenMode = true
@@ -5931,11 +6239,13 @@ func (m *Model) notifyReaction(chat Chat, msg *Message, newReactions []MessageRe
 		case NotificationSystem:
 			beeep.AppName = "TeamsTUI"
 			_ = beeep.Notify(title, body, "")
+			playLinuxNotificationSound(m.app.NotificationSoundEnabled, m.app.NotificationSoundFile)
 		case NotificationBoth:
 			fmt.Print("\a")
 			m.app.TriggerVisualBell()
 			beeep.AppName = "TeamsTUI"
 			_ = beeep.Notify(title, body, "")
+			playLinuxNotificationSound(m.app.NotificationSoundEnabled, m.app.NotificationSoundFile)
 		}
 	}
 }
@@ -6533,6 +6843,7 @@ func (m Model) getHelpContentLines() []string {
 			{hk(n.Presence), "Presence status of chat participants (chats only, feature: presence_enabled)"},
 			{hk(n.Notifications), "Cycle notification mode"},
 			{hk(n.Sleep), "Enter sleep / idle mode (stop polling)"},
+			{hk(n.Resume), "Open the first unread chat, or the conversation open before sleep"},
 			{hk(n.Help), "Show this help"},
 			{hk(n.PageUp) + " / " + hk(n.PageDown), "Scroll messages up / down"},
 			{hk(n.Quit) + " / Ctrl+C", "Quit (Ctrl+C always quits)"},
@@ -6617,6 +6928,7 @@ func (m Model) getHelpContentLines() []string {
 			{hk(fp.Sort), "Change sort"},
 			{hk(fp.SortOrder), "Change sort order"},
 			{hk(fp.Hidden), "Toggle hidden files"},
+			{hk(fp.Zoxide), "Jump to a zoxide directory"},
 			{hk(fp.Close), "Cancel"},
 		}},
 		{"Chat Actions (" + hk(n.Actions) + ")", [][2]string{
@@ -6736,8 +7048,11 @@ func (m Model) handleFilePickerKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 	k := m.app.Keys.FilePicker
 	switch {
 	case pressed(msg, k.Close):
+		m.app.FilePickerZoxideMode = false
 		m.app.FilePickerPopupMode = false
 		return m, nil
+	case pressed(msg, k.Zoxide):
+		return m.openFilePickerZoxide()
 	}
 
 	var cmd tea.Cmd
@@ -6749,6 +7064,7 @@ func (m Model) handleFilePickerKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 
 	if didSelect, path := m.filepicker.DidSelectFile(msg); didSelect {
 		_ = SaveFilepickerSettings(m.filepicker.SortBy.String(), m.filepicker.SortOrder.String(), m.filepicker.CurrentDirectory)
+		m.app.FilePickerZoxideMode = false
 		m.app.FilePickerPopupMode = false
 		m.app.SkipTextareaUpdate = true
 		return m, tea.Batch(cmd, attachFileFromFilepathCmd(path))
@@ -7227,8 +7543,49 @@ func getCursorPos(ta textarea.Model) int {
 	for i := 0; i < cursorLine; i++ {
 		pos += len([]rune(lines[i])) + 1
 	}
-	pos += ta.LineInfo().CharOffset
+	// CharOffset is the display width inside the current soft-wrapped row.
+	// StartColumn + ColumnOffset is the rune index on the hard line, which
+	// stays correct when the composer wraps without a real newline.
+	info := ta.LineInfo()
+	pos += info.StartColumn + info.ColumnOffset
 	return pos
+}
+
+// replaceComposerEmoticons swaps text emoticons and restores the caret.
+// SetValue leaves the caret at the end of the buffer. The rune index has to
+// move back by however much shorter the replacement is. That index is the
+// hard-line position (StartColumn + ColumnOffset). ColumnOffset alone is only
+// the offset inside the current soft-wrapped row, and SetCursor treats it as
+// an index from the start of the hard line, which jumps the caret up a row.
+func replaceComposerEmoticons(ta textarea.Model) textarea.Model {
+	newVal := ta.Value()
+	replaced := replaceEmoticons(newVal)
+	if replaced == newVal {
+		return ta
+	}
+	newCursor := getCursorPos(ta) - (len([]rune(newVal)) - len([]rune(replaced)))
+	if newCursor < 0 {
+		newCursor = 0
+	}
+	ta.SetValue(replaced)
+	setTextareaCursor(&ta, replaced, newCursor)
+	return ta
+}
+
+// setTextareaCursor moves the caret to an absolute rune index. After SetValue
+// the caret sits on the last hard line, and SetCursor only moves within that
+// line. An index on an earlier hard line stays at the end of the buffer.
+func setTextareaCursor(ta *textarea.Model, value string, runeIndex int) {
+	lines := strings.Split(value, "\n")
+	lastStart := 0
+	for i := 0; i < len(lines)-1; i++ {
+		lastStart += len([]rune(lines[i])) + 1
+	}
+	if runeIndex >= lastStart {
+		ta.SetCursor(runeIndex - lastStart)
+		return
+	}
+	ta.CursorEnd()
 }
 
 // getMentionQuery looks backward from the cursor in a string to find an active '@' mention search.
@@ -7319,7 +7676,143 @@ func (m Model) rebuildMentionSuggestions() Model {
 	return m
 }
 
+// rememberSleepTarget stores the open conversation before sleep clears the
+// selection. Already-asleep state has nothing selected, so a second Esc keeps
+// the previous target.
+func (m Model) rememberSleepTarget() Model {
+	if m.channelSelectedIndex >= 0 {
+		if entry := m.activeChannelEntry(); entry != nil {
+			m.sleepReturnTeamID = entry.teamID
+			m.sleepReturnChannelID = entry.channelID
+		}
+		if chat := m.app.GetSelectedChat(); chat != nil {
+			m.sleepReturnChatID = chat.ID
+		} else {
+			m.sleepReturnChatID = ""
+		}
+		return m
+	}
+	if chat := m.app.GetSelectedChat(); chat != nil {
+		m.sleepReturnChatID = chat.ID
+		m.sleepReturnTeamID = ""
+		m.sleepReturnChannelID = ""
+	}
+	return m
+}
+
+// sleepReturnLabel is the display name of the conversation Enter will reopen.
+func (m Model) sleepReturnLabel() string {
+	if m.sleepReturnChannelID != "" {
+		for _, entry := range m.allChannels() {
+			if entry.channelID == m.sleepReturnChannelID &&
+				(m.sleepReturnTeamID == "" || entry.teamID == m.sleepReturnTeamID) {
+				return entry.teamName + " » " + entry.channelName
+			}
+		}
+		return ""
+	}
+	if m.sleepReturnChatID == "" {
+		return ""
+	}
+	if chat := m.chatByID(m.sleepReturnChatID); chat != nil && chat.CachedDisplayName != nil {
+		return *chat.CachedDisplayName
+	}
+	return ""
+}
+
+// chatByID looks in the visible sidebar first, then the unfiltered cache.
+func (m Model) chatByID(id string) *Chat {
+	for i := range m.app.Chats {
+		if m.app.Chats[i].ID == id {
+			return &m.app.Chats[i]
+		}
+	}
+	if chat, ok := m.chatListCache[id]; ok {
+		return &chat
+	}
+	return nil
+}
+
+// resumeSleep opens the first unread chat in the visible sidebar. With none,
+// it reopens the conversation that was active when sleep started. Enter
+// outside sleep does nothing. A chat hidden by the current bookmark stays
+// asleep so a stale index cannot open a different row.
+func (m Model) resumeSleep() (Model, tea.Cmd) {
+	if m.app.SelectedIndex >= 0 || m.channelSelectedIndex >= 0 {
+		return m, nil
+	}
+	if idx := m.firstUnreadChatIndex(); idx >= 0 {
+		return m.openSleepChat(idx)
+	}
+	if m.sleepReturnChannelID != "" {
+		chans := m.allChannels()
+		for i, entry := range chans {
+			if entry.channelID != m.sleepReturnChannelID {
+				continue
+			}
+			if m.sleepReturnTeamID != "" && entry.teamID != m.sleepReturnTeamID {
+				continue
+			}
+			m.channelSelectedIndex = i
+			m.app.SelectedChannelTeamID = entry.teamID
+			m.app.SelectedChannelID = entry.channelID
+			m.app.SnapToBottom = true
+			for j, chat := range m.app.Chats {
+				if chat.ID == m.sleepReturnChatID {
+					m.app.SelectedIndex = j
+					break
+				}
+			}
+			return m.loadChannelMessages(entry.teamID, entry.channelID)
+		}
+		m.app.SetStatus("That channel is no longer in the list.", 4*time.Second)
+		return m, nil
+	}
+	if m.sleepReturnChatID == "" {
+		m.app.SetStatus("No conversation to return to.", 3*time.Second)
+		return m, nil
+	}
+	for i, chat := range m.app.Chats {
+		if chat.ID == m.sleepReturnChatID {
+			return m.openSleepChat(i)
+		}
+	}
+	name := m.sleepReturnLabel()
+	if name == "" {
+		name = "That chat"
+	}
+	m.app.SetStatus(name+" is hidden by the current filter.", 4*time.Second)
+	return m, nil
+}
+
+// firstUnreadChatIndex is the topmost visible chat with an unread message.
+// Favourites stay above the stable order because that is how the sidebar is built.
+// Reaction-only rows are not unread messages.
+func (m Model) firstUnreadChatIndex() int {
+	for i, chat := range m.app.Chats {
+		if m.isUnread(chat) {
+			return i
+		}
+	}
+	return -1
+}
+
+func (m Model) openSleepChat(index int) (Model, tea.Cmd) {
+	chat := m.app.Chats[index]
+	m.app.SelectedIndex = index
+	m.channelSelectedIndex = -1
+	m.app.SelectedChannelTeamID = ""
+	m.app.SelectedChannelID = ""
+	m.app.SearchMode = false
+	m.app.SearchActive = false
+	m.app.SearchQuery = ""
+	m.app.SnapToBottom = true
+	m = m.markRead()
+	return m.loadChatMessages(chat.ID)
+}
+
 func (m Model) loadChatMessages(chatID string) (Model, tea.Cmd) {
+	m.app.ActivateConversation(chatID)
 	m.lastMessageRefresh = time.Now()
 	// 1. Check in-memory cache first if it has been fully loaded once in this session.
 	if m.app.ChatMessagesLoadedOnce[chatID] {
@@ -7329,7 +7822,7 @@ func (m Model) loadChatMessages(chatID string) (Model, tea.Cmd) {
 			m.app.SnapToBottom = true
 			if m.app.ChatCacheDirty[chatID] {
 				m.app.SetLoadingMessages(true)
-				return m, loadMessagesCmd(m.clientID, chatID)
+				return m.fetchChatMessages(chatID)
 			}
 			m.app.SetLoadingMessages(false)
 			return m, nil
@@ -7350,7 +7843,7 @@ func (m Model) loadChatMessages(chatID string) (Model, tea.Cmd) {
 			m.app.SnapToBottom = true
 			m.app.ChatMessagesLoadedOnce[chatID] = true
 			// Still fetch the latest messages in the background to update the DB and cache!
-			return m, loadMessagesCmd(m.clientID, chatID)
+			return m.fetchChatMessages(chatID)
 		}
 	}
 
@@ -7366,10 +7859,69 @@ func (m Model) loadChatMessages(chatID string) (Model, tea.Cmd) {
 		m.app.SetLoadingMessages(true)
 		m.app.SnapToBottom = true
 	}
+	return m.fetchChatMessages(chatID)
+}
+
+func (m Model) enqueueGapFetch(chatID string) Model {
+	if chatID == "" || m.gapFetchInFlight[chatID] {
+		return m
+	}
+	for _, id := range m.gapFetchQueue {
+		if id == chatID {
+			return m
+		}
+	}
+	m.gapFetchQueue = append(m.gapFetchQueue, chatID)
+	return m
+}
+
+func (m Model) dropQueuedGapFetch(chatID string) Model {
+	if len(m.gapFetchQueue) == 0 {
+		return m
+	}
+	kept := make([]string, 0, len(m.gapFetchQueue))
+	for _, id := range m.gapFetchQueue {
+		if id != chatID {
+			kept = append(kept, id)
+		}
+	}
+	m.gapFetchQueue = kept
+	return m
+}
+
+func (m Model) drainGapFetches() (Model, tea.Cmd) {
+	if m.gapFetchInFlight == nil {
+		m.gapFetchInFlight = make(map[string]bool)
+	}
+	var cmds []tea.Cmd
+	for len(m.gapFetchInFlight) < maxConcurrentGapFetches && len(m.gapFetchQueue) > 0 {
+		id := m.gapFetchQueue[0]
+		m.gapFetchQueue = m.gapFetchQueue[1:]
+		if id == "" || m.gapFetchInFlight[id] {
+			continue
+		}
+		m.gapFetchInFlight[id] = true
+		cmds = append(cmds, loadGapMessagesCmd(m.clientID, id))
+	}
+	if len(cmds) == 0 {
+		return m, nil
+	}
+	return m, tea.Batch(cmds...)
+}
+
+// fetchChatMessages loads the recent page unless a gap fetch for this chat is
+// already running. A queued gap fetch is dropped so opening the chat does not
+// start a second request when a slot frees.
+func (m Model) fetchChatMessages(chatID string) (Model, tea.Cmd) {
+	m = m.dropQueuedGapFetch(chatID)
+	if m.gapFetchInFlight[chatID] {
+		return m, nil
+	}
 	return m, loadMessagesCmd(m.clientID, chatID)
 }
 
 func (m Model) loadChannelMessages(teamID string, channelID string) (Model, tea.Cmd) {
+	m.app.ActivateConversation(channelID)
 	m.lastMessageRefresh = time.Now()
 	// 1. Check in-memory cache first
 	if cached, ok := m.app.CachedMessages[channelID]; ok && len(cached) > 0 {
@@ -7424,11 +7976,12 @@ func (m Model) renderFilePickerPopup(w, h int) string {
 	lines = append(lines, m.filepicker.View())
 
 	fpk := m.app.Keys.FilePicker
-	footer := dimStyle.Italic(true).Render(fmt.Sprintf("%s: Navigate • %s: Change Sort • %s: Change Order • %s: Toggle Hidden • %s: Attach • %s: Cancel",
+	footer := dimStyle.Italic(true).Render(fmt.Sprintf("%s: Navigate • %s: Change Sort • %s: Change Order • %s: Toggle Hidden • %s: Zoxide jump • %s: Attach • %s: Cancel",
 		slashKeys(fpk.Next, fpk.Prev),
 		FormatKeys(fpk.Sort, "/"),
 		FormatKeys(fpk.SortOrder, "/"),
 		FormatKeys(fpk.Hidden, "/"),
+		FormatKeys(fpk.Zoxide, "/"),
 		FormatKeys(fpk.Select, "/"),
 		FormatKeys(fpk.Close, "/"),
 	))

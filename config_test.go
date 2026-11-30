@@ -52,6 +52,12 @@ func TestInitConfig(t *testing.T) {
 	if cfg.NotificationPreviewLen == nil || *cfg.NotificationPreviewLen != 50 {
 		t.Errorf("expected notification preview len 50, got %v", cfg.NotificationPreviewLen)
 	}
+	if cfg.NotificationSoundEnabled == nil || *cfg.NotificationSoundEnabled != false {
+		t.Errorf("expected notification sound enabled false, got %v", cfg.NotificationSoundEnabled)
+	}
+	if cfg.NotificationSoundFile == nil || *cfg.NotificationSoundFile != defaultNotificationSoundFile {
+		t.Errorf("expected notification sound file %q, got %v", defaultNotificationSoundFile, cfg.NotificationSoundFile)
+	}
 	if cfg.MessageLimit == nil || *cfg.MessageLimit != 50 {
 		t.Errorf("expected message limit 50, got %v", cfg.MessageLimit)
 	}
@@ -75,6 +81,9 @@ func TestInitConfig(t *testing.T) {
 	}
 	if cfg.GitlabCommand != nil {
 		t.Errorf("expected gitlab command to be nil, got %v", cfg.GitlabCommand)
+	}
+	if cfg.GithubCommand != nil {
+		t.Errorf("expected github command to be nil, got %v", cfg.GithubCommand)
 	}
 
 	// Case 2: Config exists but is missing some options (e.g. partial).
@@ -119,6 +128,12 @@ func TestInitConfig(t *testing.T) {
 	if updatedCfg.NotificationMode == nil || *updatedCfg.NotificationMode != NotificationNone {
 		t.Errorf("expected default notification mode, got %v", updatedCfg.NotificationMode)
 	}
+	if updatedCfg.NotificationSoundEnabled == nil || *updatedCfg.NotificationSoundEnabled != false {
+		t.Errorf("expected default notification sound enabled false, got %v", updatedCfg.NotificationSoundEnabled)
+	}
+	if updatedCfg.NotificationSoundFile == nil || *updatedCfg.NotificationSoundFile != defaultNotificationSoundFile {
+		t.Errorf("expected default notification sound file, got %v", updatedCfg.NotificationSoundFile)
+	}
 	if updatedCfg.SearchContextLimit == nil || *updatedCfg.SearchContextLimit != 3 {
 		t.Errorf("expected default search context limit 3, got %v", updatedCfg.SearchContextLimit)
 	}
@@ -151,6 +166,9 @@ func TestInitConfig(t *testing.T) {
 	}
 	if updatedCfg.GitlabCommand != nil {
 		t.Errorf("expected default gitlab command to be nil, got %v", updatedCfg.GitlabCommand)
+	}
+	if updatedCfg.GithubCommand != nil {
+		t.Errorf("expected default github command to be nil, got %v", updatedCfg.GithubCommand)
 	}
 }
 
@@ -494,6 +512,9 @@ func TestResolveURLCommands(t *testing.T) {
 	if r := ResolveGitlabCommand(); r != "" {
 		t.Errorf("expected ResolveGitlabCommand to resolve to '', got %q", r)
 	}
+	if r := ResolveGithubCommand(); r != "" {
+		t.Errorf("expected ResolveGithubCommand to resolve to '', got %q", r)
+	}
 
 	// Case 2: Config overrides.
 	appDir, err := GetAppDir()
@@ -505,10 +526,12 @@ func TestResolveURLCommands(t *testing.T) {
 	browserVal := "firefox"
 	youtrackVal := "yt-cli"
 	gitlabVal := "gitlab-cli"
+	githubVal := "github-tui"
 	cfg := Config{
 		BrowserCommand:  &browserVal,
 		YoutrackCommand: &youtrackVal,
 		GitlabCommand:   &gitlabVal,
+		GithubCommand:   &githubVal,
 	}
 	data, err := json.Marshal(cfg)
 	if err != nil {
@@ -526,5 +549,8 @@ func TestResolveURLCommands(t *testing.T) {
 	}
 	if r := ResolveGitlabCommand(); r != "gitlab-cli" {
 		t.Errorf("expected ResolveGitlabCommand to resolve to 'gitlab-cli', got %q", r)
+	}
+	if r := ResolveGithubCommand(); r != "github-tui" {
+		t.Errorf("expected ResolveGithubCommand to resolve to 'github-tui', got %q", r)
 	}
 }

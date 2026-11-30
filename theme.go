@@ -31,6 +31,7 @@ var themeRoles = map[string]string{
 	"white":       "#FFFFFF", // emphasised text
 	"red":         "#FF4444", // alerts, NEW separator
 	"dim_gray":    "#888888", // hints, secondary text
+	"unread":      "#FF8700", // sidebar line number of an unread chat
 	"accent":      "#5F87FF", // channel marker and highlights
 	"text":        "#E2E2E2", // popup body text
 	"reply_other": "#5F87AF", // replies from others
@@ -48,7 +49,7 @@ var (
 	colCyan, colYellow, colGreen, colDarkGray, colWhite, colRed, colDimGray lipgloss.Color
 	colAccent, colText, colReplyOther, colReplyOwn, colBorder               lipgloss.Color
 	colQuoteBar, colQuoteName, colQuoteText, colQuoteTime, colQuoteChat     lipgloss.Color
-	colCode, colOrange                                                      lipgloss.Color
+	colCode, colOrange, colUnread                                           lipgloss.Color
 )
 
 var colourValue = regexp.MustCompile(`^(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|\d{1,3})$`)
@@ -133,7 +134,7 @@ func ApplyTheme(th Theme) {
 	colReplyOther, colReplyOwn = c("reply_other"), c("reply_own")
 	colQuoteBar, colQuoteName, colQuoteText = c("quote_bar"), c("quote_name"), c("quote_text")
 	colQuoteTime, colQuoteChat = c("quote_time"), c("quote_chat")
-	colCode, colOrange = c("code"), c("orange")
+	colCode, colOrange, colUnread = c("code"), c("orange"), c("unread")
 
 	normalBorder = lipgloss.NewStyle().
 		BorderStyle(lipgloss.RoundedBorder()).

@@ -3981,7 +3981,11 @@ func (m Model) renderChatList(w, h int) string {
 				}
 				base = lipgloss.NewStyle().Bold(true).Render(pfx) + base
 			}
-			base = lipgloss.NewStyle().Foreground(colDimGray).Render(gutter) + base
+			gutterCol := colDimGray
+			if unread || reactionEmoji != "" {
+				gutterCol = colUnread
+			}
+			base = lipgloss.NewStyle().Foreground(gutterCol).Bold(unread || reactionEmoji != "").Render(gutter) + base
 			label = lipgloss.NewStyle().MaxWidth(w).Render(base)
 		}
 		lines = append(lines, label)

@@ -265,7 +265,7 @@ A bad theme prints a warning at startup and the valid colours still apply.
 }
 ```
 
-Roles: `cyan`, `yellow`, `green`, `dark_gray`, `white`, `red`, `dim_gray`, `border`, `accent`, `text`,
+Roles: `cyan`, `yellow`, `green`, `dark_gray`, `white`, `red`, `dim_gray`, `border`, `unread`, `accent`, `text`,
 `reply_other`, `reply_own`, `quote_bar`, `quote_name`, `quote_text`, `quote_time`, `quote_chat`,
 `code`, `orange`.
 `themes/tokyonight-storm.json` ships as an example.

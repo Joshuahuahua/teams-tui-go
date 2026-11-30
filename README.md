@@ -234,7 +234,7 @@ When set, **all** image attachments from the current message are downloaded and 
     "image_viewer": "sxiv"
   }
   ```
-  - `image_protocol`: How the in-terminal preview draws images. `"auto"` (default) uses the Kitty graphics protocol (unicode placeholders) when Ghostty or Kitty is detected, otherwise half-block ANSI art. `"kitty"` forces it on and `"halfblock"` forces it off. Animated GIFs always use half-block frames. Inside tmux, set `set -g allow-passthrough on` and use `"kitty"`, since tmux hides the outer terminal.
+  - `image_protocol`: How the in-terminal preview draws images. `"auto"` (default) uses the Kitty graphics protocol (unicode placeholders) when Ghostty or Kitty is detected, otherwise half-block ANSI art. `"kitty"` forces it on and `"halfblock"` forces it off. Inside tmux, set `set -g allow-passthrough on` and use `"kitty"`, since tmux hides the outer terminal.
   - `image_viewer`: The command or executable to open image attachments (e.g. `"sxiv"`, `"nsxiv"`, `"feh"`, `"imv"`, or any viewer). If empty or not set (the default), images fall back to the regular single-file opener (`xdg-open` / `open`). When set, pressing `Enter` on an image attachment downloads **all** image attachments in that message and loads them all into the viewer, automatically starting at the selected one. Viewer-specific start-index flags are handled automatically:
     - **`sxiv`** / **`nsxiv`**: uses `-n INDEX` (1-based).
     - **`feh`**: uses `--start-at PATH`.

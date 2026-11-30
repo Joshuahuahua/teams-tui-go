@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/charmbracelet/x/ansi/kitty"
 	"github.com/nfnt/resize"
@@ -138,7 +139,7 @@ func kittyPlaceholderLines(id uint32, cols, rows int) []string {
 
 var (
 	kittyMu     sync.Mutex
-	kittyLastID uint32
+	kittyLastID []uint32
 )
 
 // kittyWrap wraps an escape sequence in a tmux passthrough when running inside tmux.
@@ -157,86 +158,94 @@ func kittyTransmitSeq(id uint32, path string, cols, rows int) string {
 	return fmt.Sprintf("\x1b_Ga=T,U=1,t=f,f=100,i=%d,c=%d,r=%d,q=2;%s\x1b\\", id, cols, rows, payload)
 }
 
-// prepareKittyImage downsizes the image to a PNG, sends it to the terminal and returns the
-// placeholder lines to put in the view.
-// Animated images return an error so the caller can fall back to half-block frames.
-func prepareKittyImage(filePath string, cols, rows int) ([]string, error) {
-	imgs, _, err := decodePreviewImages(filePath)
+// prepareKittyImage downsizes every frame to a PNG, sends them to the terminal and returns
+// the placeholder lines per frame plus their delays.
+// Each frame is its own terminal image, so animation is just swapping which id the
+// placeholder cells point at.
+func prepareKittyImage(filePath string, cols, rows int) ([][]string, []time.Duration, error) {
+	imgs, delays, err := decodePreviewImages(filePath)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if len(imgs) != 1 {
-		return nil, fmt.Errorf("animated image")
-	}
-	img := imgs[0]
-	b := img.Bounds()
+	b := imgs[0].Bounds()
 	cw, ch := cellPixelSize()
 	gc, gr := kittyFit(b.Dx(), b.Dy(), cols, rows, cw, ch)
 
 	// Downscale only; the terminal stretches the PNG over the cell grid.
-	targetW, targetH := b.Dx(), b.Dy()
-	limitW, limitH := gc*cw*2, gr*ch*2
-	if limitW > maxKittyImagePx {
-		limitW = maxKittyImagePx
+	// Animated images get a tighter cap since every frame stays in terminal memory.
+	scale := 2
+	maxPx := maxKittyImagePx
+	if len(imgs) > 1 {
+		scale, maxPx = 1, 800
 	}
-	if limitH > maxKittyImagePx {
-		limitH = maxKittyImagePx
+	limitW, limitH := gc*cw*scale, gr*ch*scale
+	if limitW > maxPx {
+		limitW = maxPx
 	}
-	if targetW > limitW || targetH > limitH {
-		sx := float64(limitW) / float64(targetW)
-		sy := float64(limitH) / float64(targetH)
-		s := sx
-		if sy < s {
-			s = sy
-		}
-		targetW = int(float64(targetW)*s + 0.5)
-		targetH = int(float64(targetH)*s + 0.5)
-		if targetW < 1 {
-			targetW = 1
-		}
-		if targetH < 1 {
-			targetH = 1
-		}
-		img = resize.Resize(uint(targetW), uint(targetH), img, resize.Bilinear)
+	if limitH > maxPx {
+		limitH = maxPx
 	}
 
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, imageToNRGBA(img)); err != nil {
-		return nil, err
-	}
 	cacheDir, err := GetCacheDir()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	dir := filepath.Join(cacheDir, "previews", "kitty")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, err
-	}
-	sum := sha256.Sum256([]byte(fmt.Sprintf("%s:%dx%d", filePath, gc, gr)))
-	pngPath := filepath.Join(dir, fmt.Sprintf("%x.png", sum[:12]))
-	if _, err := os.Stat(pngPath); err != nil {
-		tmp := pngPath + ".tmp"
-		if err := os.WriteFile(tmp, buf.Bytes(), 0o600); err != nil {
-			return nil, err
-		}
-		if err := os.Rename(tmp, pngPath); err != nil {
-			return nil, err
-		}
+		return nil, nil, err
 	}
 
-	id := kittyImageID(fmt.Sprintf("%s:%dx%d", filePath, gc, gr))
+	var out strings.Builder
 	kittyMu.Lock()
 	defer kittyMu.Unlock()
-	var out strings.Builder
-	if kittyLastID != 0 && kittyLastID != id {
-		fmt.Fprintf(&out, "\x1b_Ga=d,d=I,i=%d,q=2\x1b\\", kittyLastID)
+	for _, old := range kittyLastID {
+		fmt.Fprintf(&out, "\x1b_Ga=d,d=I,i=%d,q=2\x1b\\", old)
 	}
-	out.WriteString(kittyTransmitSeq(id, pngPath, gc, gr))
+	var ids []uint32
+	frames := make([][]string, 0, len(imgs))
+	for i, img := range imgs {
+		key := fmt.Sprintf("%s:%dx%d:%d", filePath, gc, gr, i)
+		sum := sha256.Sum256([]byte(key))
+		pngPath := filepath.Join(dir, fmt.Sprintf("%x.png", sum[:12]))
+		if _, err := os.Stat(pngPath); err != nil {
+			if err := writeKittyPNG(pngPath, img, limitW, limitH); err != nil {
+				return nil, nil, err
+			}
+		}
+		id := kittyImageID(key)
+		ids = append(ids, id)
+		out.WriteString(kittyTransmitSeq(id, pngPath, gc, gr))
+		frames = append(frames, kittyPlaceholderLines(id, gc, gr))
+	}
 	if _, err := os.Stdout.WriteString(kittyWrap(out.String())); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	kittyLastID = id
-	return kittyPlaceholderLines(id, gc, gr), nil
+	kittyLastID = ids
+	return frames, delays, nil
+}
+
+// writeKittyPNG downsizes img to fit limitW x limitH and writes it atomically as a PNG.
+func writeKittyPNG(path string, img image.Image, limitW, limitH int) error {
+	b := img.Bounds()
+	w, h := b.Dx(), b.Dy()
+	if w > limitW || h > limitH {
+		s := float64(limitW) / float64(w)
+		if sy := float64(limitH) / float64(h); sy < s {
+			s = sy
+		}
+		w = max(1, int(float64(w)*s+0.5))
+		h = max(1, int(float64(h)*s+0.5))
+		img = resize.Resize(uint(w), uint(h), img, resize.Bilinear)
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, imageToNRGBA(img)); err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, buf.Bytes(), 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
 }
 
 // imageToNRGBA converts any image to NRGBA so PNG encoding keeps transparency.

@@ -6668,9 +6668,9 @@ func (m Model) renderMessagePopup(w, h int) string {
 				var delays []time.Duration
 				var err error
 				if m.app.KittyImages {
-					var lines []string
-					if lines, err = prepareKittyImage(previewCachePath, innerPreviewW, innerPreviewH); err == nil {
-						frames, delays = [][]string{lines}, []time.Duration{0}
+					frames, delays, err = prepareKittyImage(previewCachePath, innerPreviewW, innerPreviewH)
+					if err != nil {
+						frames = nil
 					}
 				}
 				if frames == nil {

@@ -1374,7 +1374,8 @@ func (m Model) updateInternal(msg tea.Msg) (Model, tea.Cmd) {
 	// ── Message send result ───────────────────────────────────────────────
 	case MsgSendDone:
 		if msg.Err != nil {
-			m.app.SetStatus("Send error: "+msg.Err.Error(), 5*time.Second)
+			LogError("send", msg.Err)
+			m.app.SetStatus("Send error (see "+ErrorLogPath()+"): "+msg.Err.Error(), 8*time.Second)
 		} else {
 			m.app.SetStatus("Sent!", 2*time.Second)
 			// Immediately reload messages after send.

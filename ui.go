@@ -355,6 +355,10 @@ type Model struct {
 	// last pressed, so a second "g" within the timeout jumps to the top of
 	// the chat list. Any other key resets it.
 	pendingGoTopAt time.Time
+
+	// pendingCount is the vim-style numeric prefix typed in the chat list
+	// (e.g. the "5" in "5j"). Zero means no count has been typed.
+	pendingCount int
 }
 
 // viewCache memoizes the rendered UI between Update calls that cannot have
@@ -1837,6 +1841,24 @@ func (m Model) handleNormalModeKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 	prevIdx := m.app.SelectedIndex
 
 	k := m.app.Keys.Normal
+
+	// Vim-style count prefix: digits accumulate ("0" only after a nonzero digit).
+	if msg.Type == tea.KeyRunes && len(msg.Runes) == 1 && !msg.Alt {
+		if r := msg.Runes[0]; r >= '0' && r <= '9' && (r != '0' || m.pendingCount > 0) {
+			m.pendingCount = m.pendingCount*10 + int(r-'0')
+			if m.pendingCount > 9999 {
+				m.pendingCount = 9999
+			}
+			return m, nil
+		}
+	}
+	count := m.pendingCount
+	m.pendingCount = 0
+	steps := count
+	if steps < 1 {
+		steps = 1
+	}
+
 	switch {
 	case msg.Type == tea.KeyCtrlC || pressed(msg, k.Quit):
 		return m, tea.Quit
@@ -1856,7 +1878,22 @@ func (m Model) handleNormalModeKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 
 	case pressed(msg, k.Bottom):
 		if m.channelSelectedIndex < 0 && len(m.app.Chats) > 0 {
-			m.app.SelectedIndex = len(m.app.Chats) - 1
+			if count > 0 {
+				m.app.SelectedIndex = min(count, len(m.app.Chats)) - 1
+			} else {
+				m.app.SelectedIndex = len(m.app.Chats) - 1
+			}
+		}
+
+	case count > 0 && pressed(msg, k.Next) && m.channelSelectedIndex < 0:
+		// Counted move: clamp instead of wrapping.
+		if len(m.app.Chats) > 0 {
+			m.app.SelectedIndex = min(m.app.SelectedIndex+steps, len(m.app.Chats)-1)
+		}
+
+	case count > 0 && pressed(msg, k.Prev) && m.channelSelectedIndex < 0:
+		if len(m.app.Chats) > 0 {
+			m.app.SelectedIndex = max(m.app.SelectedIndex-steps, 0)
 		}
 
 	case pressed(msg, k.Next):
@@ -3678,6 +3715,9 @@ func (m Model) renderChatList(w, h int) string {
 	if name := m.app.ActiveChatBookmark; name != "" && chatFilterIsActive(m.app.ActiveChatFilter) {
 		titleText = name + " · " + titleText
 	}
+	if m.pendingCount > 0 {
+		titleText = fmt.Sprintf("[%d] ", m.pendingCount) + titleText
+	}
 	title := dimLine(titleText, w)
 
 	if len(m.app.Chats) == 0 {
@@ -3778,7 +3818,18 @@ func (m Model) renderChatList(w, h int) string {
 			prefix += reactionEmoji + " "
 		}
 
-		labelStr := prefix + chatTypeIcon + " " + displayName
+		gutter := ""
+		if m.app.SelectedIndex >= 0 && m.channelSelectedIndex < 0 {
+			n := i - m.app.SelectedIndex
+			if n < 0 {
+				n = -n
+			}
+			if n == 0 {
+				n = i + 1
+			}
+			gutter = fmt.Sprintf("%3d ", n)
+		}
+		labelStr := gutter + prefix + chatTypeIcon + " " + displayName
 
 		var label string
 		if i == m.app.SelectedIndex && m.channelSelectedIndex < 0 {
@@ -3807,6 +3858,7 @@ func (m Model) renderChatList(w, h int) string {
 				}
 				base = lipgloss.NewStyle().Bold(true).Render(pfx) + base
 			}
+			base = lipgloss.NewStyle().Foreground(colDimGray).Render(gutter) + base
 			label = lipgloss.NewStyle().MaxWidth(w).Render(base)
 		}
 		lines = append(lines, label)

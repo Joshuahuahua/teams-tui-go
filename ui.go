@@ -243,6 +243,10 @@ type Model struct {
 	// Track last-read message IDs per chat to avoid redundant API calls.
 	lastReadMsgID map[string]string
 
+	// unreadCount is the number of new messages seen this session per unread chat.
+	// It only counts messages observed by refreshes, so it is a lower bound.
+	unreadCount map[string]int
+
 	// newMsgMarker holds, per chat, the read boundary captured when the chat was
 	// opened with unread messages. Messages newer than it get a "new" separator.
 	// Cleared when another chat is selected.
@@ -406,6 +410,7 @@ func NewModel(app *App, clientID, userID string) Model {
 		lastMsgID:            make(map[string]string),
 		lastMsgTime:          make(map[string]time.Time),
 		lastReadMsgID:        make(map[string]string),
+		unreadCount:          make(map[string]int),
 		newMsgMarker:         make(map[string]time.Time),
 		lastReadReactions:    make(map[string]map[string]bool),
 		reactionsInitialized: make(map[string]bool),
@@ -713,6 +718,7 @@ func (m Model) updateInternal(msg tea.Msg) (Model, tea.Cmd) {
 				}
 
 				if isOwnMsg || isActiveChat {
+					delete(m.unreadCount, c.ID)
 					m.lastReadMsgID[c.ID] = newID
 					m.promoteChat(c.ID)
 					if isActiveChat {
@@ -722,6 +728,7 @@ func (m Model) updateInternal(msg tea.Msg) (Model, tea.Cmd) {
 						}(), c.ID, m.userID)
 					}
 				} else {
+					m.unreadCount[c.ID]++
 					// Track the unread message ID locally to ensure isUnread returns true
 					if isBrandNewChat {
 						m.lastReadMsgID[c.ID] = ""
@@ -1063,6 +1070,7 @@ func (m Model) updateInternal(msg tea.Msg) (Model, tea.Cmd) {
 
 							isOwnMsg := m.isOwn(latestMsg)
 							if isOwnMsg || m.focused {
+								delete(m.unreadCount, chat.ID)
 								m.lastReadMsgID[chat.ID] = newLastID
 								if m.focused {
 									go MarkChatAsRead(func() string {
@@ -1073,6 +1081,16 @@ func (m Model) updateInternal(msg tea.Msg) (Model, tea.Cmd) {
 							} else {
 								// Trigger notification if blurred, and mark as unread locally
 								m.lastReadMsgID[chat.ID] = old
+								added := 0
+								for _, nm := range msg.Messages {
+									if nm.ID == old {
+										break
+									}
+									if !m.isOwn(nm) {
+										added++
+									}
+								}
+								m.unreadCount[chat.ID] += max(added, 1)
 								m.notify(latestMsg.SenderName(), latestMsg)
 							}
 						}
@@ -3810,6 +3828,9 @@ func (m Model) renderChatList(w, h int) string {
 			}
 			gutter = fmt.Sprintf("%3d ", n)
 		}
+		if unread && m.unreadCount[c.ID] > 0 {
+			displayName += fmt.Sprintf(" (%d)", m.unreadCount[c.ID])
+		}
 		labelStr := gutter + prefix + chatTypeIcon + " " + displayName
 
 		var label string
@@ -4516,6 +4537,7 @@ func (m Model) markRead() Model {
 		}
 	}
 
+	delete(m.unreadCount, chat.ID)
 	if lastID != "" && m.lastReadMsgID[chat.ID] != lastID {
 		m.lastReadMsgID[chat.ID] = lastID
 		go MarkChatAsRead(func() string {

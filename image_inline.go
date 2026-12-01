@@ -22,7 +22,11 @@ const (
 	// inlineImageMaxDownloads limits how many background downloads run at once.
 	inlineImageMaxDownloads = 3
 	// inlineImageRetryAfter is how long a failed download waits before it is tried again.
-	inlineImageRetryAfter = 60 * time.Second
+	inlineImageRetryAfter = 15 * time.Second
+	// inlineImageMaxFailures stops retrying an image that keeps failing (e.g. a 403).
+	inlineImageMaxFailures = 4
+	// inlineImageRetryTick is how often a failed download is re-checked while nothing else is pending.
+	inlineImageRetryTick = 5 * time.Second
 	// inlineImageTick is how often pending downloads and decodes are polled.
 	inlineImageTick = 150 * time.Millisecond
 )
@@ -61,6 +65,7 @@ type inlineImageState struct {
 	ids       map[string]uint32
 	requested map[string]bool // path -> download started and not failed
 	failedAt  map[string]time.Time
+	failCount map[string]int
 	ticking   bool // a MsgInlineImageReady tick is scheduled
 	inflight  int
 	pending   bool // more images are waiting to be prepared
@@ -71,6 +76,7 @@ var inlineImages = &inlineImageState{
 	ids:       map[string]uint32{},
 	requested: map[string]bool{},
 	failedAt:  map[string]time.Time{},
+	failCount: map[string]int{},
 }
 
 // inlineImageAttachments returns the image attachments of msg that can be shown inline.
@@ -171,6 +177,7 @@ func (m Model) inlineImageCmd() tea.Cmd {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	var cmds []tea.Cmd
+	retryWait := false
 	for i := range m.app.Messages {
 		if st.inflight >= inlineImageMaxDownloads {
 			break
@@ -180,8 +187,14 @@ func (m Model) inlineImageCmd() tea.Cmd {
 			if err != nil || st.requested[path] {
 				continue
 			}
-			if t, failed := st.failedAt[path]; failed && time.Since(t) < inlineImageRetryAfter {
-				continue
+			if t, failed := st.failedAt[path]; failed {
+				if st.failCount[path] >= inlineImageMaxFailures {
+					continue
+				}
+				if time.Since(t) < inlineImageRetryAfter {
+					retryWait = true
+					continue
+				}
 			}
 			if _, err := os.Stat(path); err == nil {
 				st.requested[path] = true
@@ -199,6 +212,10 @@ func (m Model) inlineImageCmd() tea.Cmd {
 		st.ticking = true
 		st.pending = false
 		cmds = append(cmds, tea.Tick(inlineImageTick, func(time.Time) tea.Msg { return MsgInlineImageTick{} }))
+	} else if retryWait && !st.ticking {
+		// A failed download is waiting out its back-off; wake up later to retry it.
+		st.ticking = true
+		cmds = append(cmds, tea.Tick(inlineImageRetryTick, func(time.Time) tea.Msg { return MsgInlineImageTick{} }))
 	}
 	return tea.Batch(cmds...)
 }
@@ -219,6 +236,7 @@ func downloadInlineImageCmd(clientID, url, dest string) tea.Cmd {
 			inlineImages.mu.Lock()
 			inlineImages.requested[dest] = false
 			inlineImages.failedAt[dest] = time.Now()
+			inlineImages.failCount[dest]++
 			inlineImages.mu.Unlock()
 		}
 		return MsgInlineImageReady{}

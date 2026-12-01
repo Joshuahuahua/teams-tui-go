@@ -3139,8 +3139,27 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m, beforeCmd = m.reconcileConversation()
 	}
 	m = m.syncDraft()
+	// Remember which message is selected/open so new arrivals (which shift
+	// indexes, newest first) cannot swap it for a different one.
+	pinConv, pinID := "", ""
+	if (m.app.MessageSelectionMode || m.app.MessagePopupMode) &&
+		m.app.MessageSelectedIndex >= 0 && m.app.MessageSelectedIndex < len(m.app.Messages) {
+		pinConv = m.app.MessagesConversationID
+		pinID = m.app.Messages[m.app.MessageSelectedIndex].ID
+	}
 	updatedModel, cmd := m.updateInternal(msg)
 	updatedModel = updatedModel.syncDraft()
+	if pinID != "" && updatedModel.app.MessagesConversationID == pinConv {
+		am := updatedModel.app
+		if am.MessageSelectedIndex >= len(am.Messages) || am.Messages[am.MessageSelectedIndex].ID != pinID {
+			for i := range am.Messages {
+				if am.Messages[i].ID == pinID {
+					am.MessageSelectedIndex = i
+					break
+				}
+			}
+		}
+	}
 	if beforeCmd != nil {
 		cmd = tea.Batch(beforeCmd, cmd)
 	}

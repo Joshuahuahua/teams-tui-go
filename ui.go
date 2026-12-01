@@ -237,6 +237,10 @@ type Model struct {
 	// Textarea for composing messages.
 	textarea textarea.Model
 
+	// Per-conversation unsent drafts, and the conversation the textarea currently belongs to.
+	drafts     map[string]string
+	draftOwner string
+
 	// Textinput for searching.
 	searchInput textinput.Model
 
@@ -452,6 +456,7 @@ func NewModel(app *App, clientID, userID string) Model {
 		clientID:             clientID,
 		userID:               userID,
 		textarea:             ta,
+		drafts:               map[string]string{},
 		searchInput:          ti,
 		userSearchInput:      tiUser,
 		lastMsgID:            make(map[string]string),
@@ -1763,9 +1768,9 @@ func (m Model) updateInternal(msg tea.Msg) (Model, tea.Cmd) {
 
 	// ── Keyboard input ────────────────────────────────────────────────────
 	case tea.KeyMsg:
-		m = m.markRead()
 		var cmd tea.Cmd
 		m, cmd = m.handleKey(msg)
+		m = m.markRead()
 		if cmd != nil {
 			cmds = append(cmds, cmd)
 		}
@@ -2391,11 +2396,17 @@ func (m Model) handleInputModeKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 	switch {
 	case pressed(msg, k.Cancel):
 		m.app.InputMode = false
-		m.app.InputBuffer = ""
-		m.clearEditingState()
-		m.app.ReplyToMessage = nil
-		m.app.ChannelReplyToID = ""
-		m.textarea.Reset()
+		if m.composeIsSpecial() {
+			// Reply/edit abandoned: bring back the draft that was stashed.
+			m.clearEditingState()
+			m.app.ReplyToMessage = nil
+			m.app.ChannelReplyToID = ""
+			m.restoreDraft()
+		} else {
+			// Plain compose: leave the text in the box as a draft.
+			m.app.InputBuffer = m.textarea.Value()
+		}
+		m.textarea.Blur()
 		if m.app.ReturnToMessageSelection {
 			m.app.ReturnToMessageSelection = false
 			if len(m.app.Messages) > 0 {
@@ -2449,8 +2460,14 @@ func (m Model) handleInputModeKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 		}
 		content = replaceEmojiShortcodes(content)
 		m.app.InputMode = false
-		m.app.InputBuffer = ""
-		m.textarea.Reset()
+		if m.composeIsSpecial() {
+			m.restoreDraft()
+		} else {
+			m.textarea.Reset()
+			delete(m.drafts, m.draftOwner)
+		}
+		m.app.InputBuffer = m.textarea.Value()
+		m.textarea.Blur()
 		if m.app.ReturnToMessageSelection {
 			m.app.ReturnToMessageSelection = false
 			if len(m.app.Messages) > 0 {
@@ -2786,6 +2803,7 @@ func (m Model) handleMessageSelectionModeKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 			m.app.MessageSelectionMode = false
 			m.app.ReturnToMessageSelection = true
 			m.app.InputMode = true
+			m.stashDraft()
 			m.textarea.Reset()
 			if m.activeChannelEntry() != nil {
 				// Channel thread reply: resolve the root message ID.
@@ -3120,7 +3138,9 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if changedBefore {
 		m, beforeCmd = m.reconcileConversation()
 	}
+	m = m.syncDraft()
 	updatedModel, cmd := m.updateInternal(msg)
+	updatedModel = updatedModel.syncDraft()
 	if beforeCmd != nil {
 		cmd = tea.Batch(beforeCmd, cmd)
 	}
@@ -3510,12 +3530,28 @@ func (m Model) renderRightPanel(w, h int) string {
 				FormatKeys(mk.Close, "/"),
 			)
 		}
-		msgContent := m.renderMessages(w, h-1)
-		return fixedPanel(
+		// The compose box stays on screen (unfocused) so drafts are always visible.
+		const idleInputH = 5
+		msgH := h - idleInputH - 1
+		if msgH < 1 {
+			msgH = 1
+		}
+		msgContent := m.renderMessages(w, msgH-1)
+		msgBox := fixedPanel(
 			normalBorder.BorderStyle(lipgloss.RoundedBorder()).BorderForeground(colBorder),
 			lipgloss.JoinVertical(lipgloss.Left, dimLine(title, w), msgContent),
-			w, h,
+			w, msgH,
 		)
+		m.textarea.Blur()
+		m.textarea.SetWidth(w)
+		m.textarea.SetHeight(idleInputH - 2)
+		hint := fmt.Sprintf("Type your message (%s: compose)", FormatKeys(nk.Compose, "/"))
+		inputBox := fixedPanel(
+			lipgloss.NewStyle().BorderStyle(lipgloss.RoundedBorder()).BorderForeground(colDimGray),
+			lipgloss.JoinVertical(lipgloss.Left, dimLine(hint, w), m.textarea.View()),
+			w, idleInputH-1,
+		)
+		return lipgloss.JoinVertical(lipgloss.Left, msgBox, inputBox)
 	}
 
 	// Input mode: split height between messages and textarea.
@@ -3617,7 +3653,7 @@ func (m Model) renderRightPanel(w, h int) string {
 			FormatKeys(men.Cancel, "/"),
 		)
 	} else {
-		hintText = fmt.Sprintf("Type your message (%s: send, %s: new line, %s: cancel, @: mention, paste IMAGE",
+		hintText = fmt.Sprintf("Type your message (%s: send, %s: new line, %s: leave (keeps draft), @: mention, paste IMAGE",
 			FormatKeys(ck.Send, "/"),
 			FormatKeys(ck.Newline, "/"),
 			FormatKeys(ck.Cancel, "/"),
@@ -4644,7 +4680,8 @@ func messagesEqual(a, b []Message) bool {
 }
 
 func (m Model) markRead() Model {
-	if !m.focused {
+	// A chat only counts as read once the user engages with it (message mode or compose box).
+	if !m.focused || !(m.app.InputMode || m.app.MessageSelectionMode) {
 		return m
 	}
 	if m.channelSelectedIndex >= 0 {
@@ -6278,6 +6315,7 @@ func (m *Model) notifyReaction(chat Chat, msg *Message, newReactions []MessageRe
 }
 
 func (m *Model) beginEditingMessage(msgObj Message) {
+	m.stashDraft()
 	m.app.EditingMessageID = &msgObj.ID
 	m.app.EditingReferenceAttachments = referenceAttachmentsFromMessage(msgObj)
 	m.app.EditingInlineImageURLs = inlineImageURLsFromMessage(msgObj)
@@ -6289,6 +6327,57 @@ func (m *Model) beginEditingMessage(msgObj Message) {
 		content = HTMLToMarkdown(*msgObj.Body.Content, msgObj.Attachments)
 	}
 	m.textarea.SetValue(content)
+}
+
+// composeIsSpecial reports whether the compose box holds a reply or an edit rather than a plain draft.
+func (m Model) composeIsSpecial() bool {
+	return m.app.EditingMessageID != nil || m.app.ReplyToMessage != nil || m.app.ChannelReplyToID != ""
+}
+
+// stashDraft saves the plain draft before the box is borrowed for a reply or edit.
+func (m *Model) stashDraft() {
+	if m.composeIsSpecial() {
+		return
+	}
+	if v := m.textarea.Value(); strings.TrimSpace(v) != "" {
+		m.drafts[m.draftOwner] = v
+	} else {
+		delete(m.drafts, m.draftOwner)
+	}
+}
+
+// restoreDraft puts the stashed draft for the current conversation back in the box.
+func (m *Model) restoreDraft() {
+	m.textarea.Reset()
+	if v := m.drafts[m.draftOwner]; v != "" {
+		m.textarea.SetValue(v)
+	}
+}
+
+// syncDraft swaps the textarea contents when the open conversation changes,
+// so each chat keeps its own unsent draft.
+func (m Model) syncDraft() Model {
+	id := m.activeConversationID()
+	if id == m.draftOwner {
+		return m
+	}
+	if m.draftOwner != "" {
+		m.stashDraft()
+	}
+	m.clearEditingState()
+	m.app.ReplyToMessage = nil
+	m.app.ChannelReplyToID = ""
+	m.app.ComposedImages = nil
+	m.app.ComposedFiles = nil
+	m.app.InputMode = false
+	m.app.ReturnToMessageSelection = false
+	m.app.MentionPopupMode = false
+	m.app.MentionSuggestions = nil
+	m.draftOwner = id
+	m.restoreDraft()
+	m.textarea.Blur()
+	m.app.InputBuffer = m.textarea.Value()
+	return m
 }
 
 func (m *Model) clearEditingState() {

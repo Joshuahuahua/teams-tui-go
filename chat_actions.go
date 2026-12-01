@@ -62,8 +62,8 @@ func (m Model) startCompose() (Model, tea.Cmd) {
 		return m, nil
 	}
 	m.app.InputMode = true
-	m.app.InputBuffer = ""
-	m.textarea.Reset()
+	m.app.InputBuffer = m.textarea.Value()
+	m.textarea.CursorEnd()
 	return m, m.textarea.Focus()
 }
 

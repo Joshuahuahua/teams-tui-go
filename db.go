@@ -165,6 +165,32 @@ func GetNextLink(conversationID string) (string, error) {
 	return nextLink, err
 }
 
+// MarkStoredMessageDeleted flags a stored message as deleted.
+func MarkStoredMessageDeleted(messageID string) error {
+	if dbConn == nil {
+		return nil
+	}
+	var dataStr string
+	err := dbConn.QueryRow(`SELECT data FROM messages WHERE id = ?`, messageID).Scan(&dataStr)
+	if err == sql.ErrNoRows {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var msg Message
+	if err := json.Unmarshal([]byte(dataStr), &msg); err != nil {
+		return err
+	}
+	msg.MarkDeleted()
+	dataBytes, err := json.Marshal(msg)
+	if err != nil {
+		return err
+	}
+	_, err = dbConn.Exec(`UPDATE messages SET data = ? WHERE id = ?`, string(dataBytes), messageID)
+	return err
+}
+
 // UpdateStoredMessageBody updates the body content of a stored message.
 func UpdateStoredMessageBody(messageID string, newContent string) error {
 	if dbConn == nil {

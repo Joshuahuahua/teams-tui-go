@@ -2196,6 +2196,7 @@ func (m Model) handleNormalModeKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 					}
 				}
 			}
+			m.normalizeSelection()
 		}
 
 	case pressed(msg, k.Favourite):
@@ -2667,8 +2668,8 @@ func (m Model) handleMessagePopupKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 				}
 			}
 			return m, nil
-		} else if m.app.MessageSelectedIndex > 0 {
-			m.app.MessageSelectedIndex--
+		} else if idx := m.nextSelectable(m.app.MessageSelectedIndex, -1); idx >= 0 {
+			m.app.MessageSelectedIndex = idx
 			m.app.MessagePopupScrollOffset = 0
 			m.app.AttachmentSelectedIndex = 0
 			return m, nil
@@ -2681,8 +2682,8 @@ func (m Model) handleMessagePopupKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 				return m, m.checkAndTriggerPreviewDownload()
 			}
 			return m, nil
-		} else if m.app.MessageSelectedIndex < len(m.app.Messages)-1 {
-			m.app.MessageSelectedIndex++
+		} else if idx := m.nextSelectable(m.app.MessageSelectedIndex, 1); idx >= 0 {
+			m.app.MessageSelectedIndex = idx
 			m.app.MessagePopupScrollOffset = 0
 			m.app.AttachmentSelectedIndex = 0
 			return m, nil
@@ -2705,6 +2706,33 @@ func (m Model) handleMessagePopupKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 	return m, nil
 }
 
+// nextSelectable returns the next index from `from` in direction dir (+1 older, -1 newer)
+// that is not a deleted message, or -1 when there is none.
+func (m Model) nextSelectable(from, dir int) int {
+	for i := from + dir; i >= 0 && i < len(m.app.Messages); i += dir {
+		if !m.app.Messages[i].IsDeleted() {
+			return i
+		}
+	}
+	return -1
+}
+
+// normalizeSelection moves the selection off a deleted message, preferring older ones.
+// Selection mode is left when every message is deleted.
+func (m *Model) normalizeSelection() {
+	i := m.app.MessageSelectedIndex
+	if i < 0 || i >= len(m.app.Messages) || !m.app.Messages[i].IsDeleted() {
+		return
+	}
+	if idx := m.nextSelectable(i, 1); idx >= 0 {
+		m.app.MessageSelectedIndex = idx
+	} else if idx := m.nextSelectable(i, -1); idx >= 0 {
+		m.app.MessageSelectedIndex = idx
+	} else {
+		m.app.MessageSelectionMode = false
+	}
+}
+
 func (m Model) handleMessageSelectionModeKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 	k := m.app.Keys.Message
 	switch {
@@ -2713,13 +2741,13 @@ func (m Model) handleMessageSelectionModeKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 		return m, nil
 
 	case pressed(msg, k.Next):
-		if m.app.MessageSelectedIndex > 0 {
-			m.app.MessageSelectedIndex--
+		if idx := m.nextSelectable(m.app.MessageSelectedIndex, -1); idx >= 0 {
+			m.app.MessageSelectedIndex = idx
 		}
 
 	case pressed(msg, k.Prev):
-		if m.app.MessageSelectedIndex < len(m.app.Messages)-1 {
-			m.app.MessageSelectedIndex++
+		if idx := m.nextSelectable(m.app.MessageSelectedIndex, 1); idx >= 0 {
+			m.app.MessageSelectedIndex = idx
 		} else if m.app.NextLink != "" && !m.app.LoadingMessages {
 			// Already at the oldest loaded message — fetch the next page.
 			m.app.SetLoadingMessages(true)
@@ -2730,6 +2758,7 @@ func (m Model) handleMessageSelectionModeKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 		// Index 0 is the newest message, which renders at the bottom of the view.
 		if len(m.app.Messages) > 0 {
 			m.app.MessageSelectedIndex = 0
+			m.normalizeSelection()
 		}
 		return m, nil
 
@@ -3005,11 +3034,12 @@ func (m Model) handleDeleteConfirmModeKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 		m.app.MessageSelectionMode = false
 		if m.app.MessageSelectedIndex < len(m.app.Messages) {
 			msgObj := m.app.Messages[m.app.MessageSelectedIndex]
+			m.app.Messages[m.app.MessageSelectedIndex].MarkDeleted()
 			if ch := m.activeChannelEntry(); ch != nil {
 				return m, deleteChannelMessageCmd(m.clientID, ch.teamID, ch.channelID, msgObj.ID)
 			}
 			if chat := m.app.GetSelectedChat(); chat != nil {
-				return m, deleteMessageCmd(m.clientID, chat.ID, msgObj.ID)
+				return m, deleteMessageCmd(m.clientID, m.app.CurrentUserID, chat.ID, msgObj.ID)
 			}
 		}
 	case pressed(msg, k.No):
@@ -3149,7 +3179,8 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	updatedModel, cmd := m.updateInternal(msg)
 	updatedModel = updatedModel.syncDraft()
-	if pinID != "" && updatedModel.app.MessagesConversationID == pinConv {
+	_, isKey := msg.(tea.KeyMsg)
+	if pinID != "" && !isKey && updatedModel.app.MessagesConversationID == pinConv {
 		am := updatedModel.app
 		if am.MessageSelectedIndex >= len(am.Messages) || am.Messages[am.MessageSelectedIndex].ID != pinID {
 			for i := range am.Messages {
@@ -4312,6 +4343,9 @@ func (m Model) renderMessages(w, h int) string {
 					header = lipgloss.NewStyle().Foreground(color).Render(senderName + " " + dateStr)
 				}
 			}
+			if msg.IsDeleted() {
+				header = lipgloss.NewStyle().Foreground(colDeleted).Render(sender + " " + dateStr)
+			}
 			lines = append(lines, header)
 		}
 		prevSender = sender
@@ -4362,6 +4396,9 @@ func (m Model) renderMessages(w, h int) string {
 		}
 		for _, line := range msgLines {
 			content := replyIndent + padStr + line
+			if msg.IsDeleted() {
+				content = replyIndent + padStr + lipgloss.NewStyle().Foreground(colDeleted).Italic(true).Render(stripANSI(line))
+			}
 			if isSelected {
 				content = lipgloss.NewStyle().
 					Background(colDarkGray).

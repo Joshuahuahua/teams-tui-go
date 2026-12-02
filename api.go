@@ -77,6 +77,7 @@ type Message struct {
 	From                    *MessageFrom        `json:"from,omitempty"`
 	Body                    *MessageBody        `json:"body,omitempty"`
 	EventDetail             *EventMessageDetail `json:"eventDetail,omitempty"`
+	DeletedDateTime         *string             `json:"deletedDateTime,omitempty"`
 	Attachments             []MessageAttachment `json:"attachments,omitempty"`
 	Reactions               []MessageReaction   `json:"reactions,omitempty"`
 	Mentions                []MessageMention    `json:"mentions,omitempty"`
@@ -1633,24 +1634,35 @@ func UnsetChannelReaction(accessToken, teamID, channelID, messageID, reactionTyp
 	return graphPost(accessToken, fmt.Sprintf("/teams/%s/channels/%s/messages/%s/unsetReaction", teamID, channelID, messageID), payload)
 }
 
-// DeleteMessage removes a message from a chat (soft-delete via PATCH).
-func DeleteMessage(accessToken, chatID, messageID string) error {
-	payload := map[string]any{
-		"body": map[string]any{
-			"content": "*(deleted)*",
-		},
+// graphPostEmpty performs an authenticated POST with no request body.
+func graphPostEmpty(accessToken, path string) error {
+	req, err := http.NewRequest(http.MethodPost, graphAPIBase+path, nil)
+	if err != nil {
+		return err
 	}
-	return graphPatch(accessToken, "/chats/"+chatID+"/messages/"+messageID, payload)
+	req.Header.Set("Authorization", "Bearer "+accessToken)
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("POST %s: %w", path, err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode >= 300 {
+		body, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("POST %s: HTTP %d: %s", path, resp.StatusCode, body)
+	}
+	return nil
 }
 
-// DeleteChannelMessage removes a message from a Teams channel (soft-delete via PATCH).
+// DeleteMessage soft-deletes a chat message via Graph's softDelete action.
+func DeleteMessage(accessToken, userID, chatID, messageID string) error {
+	return graphPostEmpty(accessToken, "/users/"+userID+"/chats/"+chatID+"/messages/"+messageID+"/softDelete")
+}
+
+// DeleteChannelMessage soft-deletes a Teams channel message via Graph's softDelete action.
 func DeleteChannelMessage(accessToken, teamID, channelID, messageID string) error {
-	payload := map[string]any{
-		"body": map[string]any{
-			"content": "*(deleted)*",
-		},
-	}
-	return graphPatch(accessToken, fmt.Sprintf("/teams/%s/channels/%s/messages/%s", teamID, channelID, messageID), payload)
+	return graphPostEmpty(accessToken, fmt.Sprintf("/teams/%s/channels/%s/messages/%s/softDelete", teamID, channelID, messageID))
 }
 
 // ---------------------------------------------------------------------------

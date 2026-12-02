@@ -3,6 +3,7 @@ package main
 import (
 	"regexp"
 	"strings"
+	"time"
 )
 
 // EventMessageDetail contains the shared fields exposed by Microsoft Graph's
@@ -30,10 +31,28 @@ var (
 	isoDurationPattern    = regexp.MustCompile(`^P(?:([0-9]+)D)?T(?:([0-9]+)H)?(?:([0-9]+)M)?(?:([0-9]+(?:\.[0-9]+)?)S)?$`)
 )
 
+// IsDeleted reports whether the message was deleted (server-side or by this client).
+func (msg *Message) IsDeleted() bool {
+	return msg != nil && msg.DeletedDateTime != nil && *msg.DeletedDateTime != ""
+}
+
+// MarkDeleted flags the message as deleted and drops cached rendering.
+func (msg *Message) MarkDeleted() {
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	msg.DeletedDateTime = &now
+	msg.PlainTextCached = nil
+	msg.NormalizedTextCached = nil
+	msg.WrappedLinesCached = nil
+	msg.WrappedWidthCached = 0
+}
+
 // IsSystemEvent reports whether the message represents a Teams-generated event.
 func (msg *Message) IsSystemEvent() bool {
 	if msg == nil {
 		return false
+	}
+	if msg.IsDeleted() {
+		return true
 	}
 	if msg.MessageType == "systemEventMessage" || msg.EventDetail != nil {
 		return true
@@ -59,6 +78,9 @@ func identityDisplayName(identity *MessageFrom) string {
 func (msg *Message) SenderName() string {
 	if msg == nil {
 		return ""
+	}
+	if msg.IsDeleted() {
+		return "Teams"
 	}
 	if sender := identityDisplayName(msg.From); sender != "" {
 		return sender
@@ -143,6 +165,9 @@ func eventMemberNames(detail *EventMessageDetail) []string {
 func (msg *Message) SystemEventSummary() string {
 	if msg == nil {
 		return "System event"
+	}
+	if msg.IsDeleted() {
+		return "Message deleted"
 	}
 	detail := msg.EventDetail
 	eventType := detail.shortType()

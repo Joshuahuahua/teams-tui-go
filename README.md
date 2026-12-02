@@ -269,7 +269,7 @@ A bad theme prints a warning at startup and the valid colours still apply.
 
 Roles: `cyan`, `yellow`, `green`, `dark_gray`, `white`, `red`, `dim_gray`, `border`, `unread`, `accent`, `text`,
 `reply_other`, `reply_own`, `quote_bar`, `quote_name`, `quote_text`, `quote_time`, `quote_chat`,
-`code`, `orange`.
+`code`, `orange`, `deleted`.
 `themes/tokyonight-storm.json` ships as an example.
 
 ### Chat Icon Themes

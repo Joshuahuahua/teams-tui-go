@@ -274,15 +274,15 @@ func unsetChannelReactionCmd(clientID, teamID, channelID, messageID, reactionTyp
 }
 
 // deleteMessageCmd removes a chat message in the background.
-func deleteMessageCmd(clientID, chatID, messageID string) tea.Cmd {
+func deleteMessageCmd(clientID, userID, chatID, messageID string) tea.Cmd {
 	return func() tea.Msg {
 		token, err := GetValidTokenSilent(clientID)
 		if err != nil {
 			return MsgSendDone{Err: err}
 		}
-		err = DeleteMessage(token, chatID, messageID)
+		err = DeleteMessage(token, userID, chatID, messageID)
 		if err == nil && ResolveFeatureSqlite() {
-			_ = UpdateStoredMessageBody(messageID, "*(deleted)*")
+			_ = MarkStoredMessageDeleted(messageID)
 		}
 		return MsgSendDone{Err: err}
 	}
@@ -297,7 +297,7 @@ func deleteChannelMessageCmd(clientID, teamID, channelID, messageID string) tea.
 		}
 		err = DeleteChannelMessage(token, teamID, channelID, messageID)
 		if err == nil && ResolveFeatureSqlite() {
-			_ = UpdateStoredMessageBody(messageID, "*(deleted)*")
+			_ = MarkStoredMessageDeleted(messageID)
 		}
 		return MsgSendDone{Err: err}
 	}

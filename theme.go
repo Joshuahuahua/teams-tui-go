@@ -43,13 +43,14 @@ var themeRoles = map[string]string{
 	"quote_chat":  "#A0B4C8",
 	"code":        "#98C379", // preformatted text
 	"orange":      "#FF8700", // attachment and image names
+	"deleted":     "#AF5F5F", // deleted message placeholder
 }
 
 var (
 	colCyan, colYellow, colGreen, colDarkGray, colWhite, colRed, colDimGray lipgloss.Color
 	colAccent, colText, colReplyOther, colReplyOwn, colBorder               lipgloss.Color
 	colQuoteBar, colQuoteName, colQuoteText, colQuoteTime, colQuoteChat     lipgloss.Color
-	colCode, colOrange, colUnread                                           lipgloss.Color
+	colCode, colOrange, colUnread, colDeleted                               lipgloss.Color
 )
 
 var colourValue = regexp.MustCompile(`^(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|\d{1,3})$`)
@@ -135,6 +136,7 @@ func ApplyTheme(th Theme) {
 	colQuoteBar, colQuoteName, colQuoteText = c("quote_bar"), c("quote_name"), c("quote_text")
 	colQuoteTime, colQuoteChat = c("quote_time"), c("quote_chat")
 	colCode, colOrange, colUnread = c("code"), c("orange"), c("unread")
+	colDeleted = c("deleted")
 
 	normalBorder = lipgloss.NewStyle().
 		BorderStyle(lipgloss.RoundedBorder()).

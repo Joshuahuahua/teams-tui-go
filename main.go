@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
@@ -912,6 +914,7 @@ func main() {
 		UserProfile:           ResolveFeatureUserProfile(),
 		ProfileExtended:       ResolveFeatureUserProfileExtended(),
 		TeamsChannels:         ResolveFeatureTeamsChannels(),
+		Calendar:              ResolveFeatureCalendar(),
 		ChannelMentions:       ResolveFeatureChannelMentions(),
 		SqliteEnabled:         ResolveFeatureSqlite(),
 	}
@@ -1021,5 +1024,46 @@ func main() {
 	if _, err := p.Run(); err != nil {
 		fmt.Fprintf(os.Stderr, "TUI error: %v\n", err)
 		os.Exit(1)
+	}
+}
+
+// tenantIDFromToken reads the "tid" claim from a JWT access token without verifying it.
+func tenantIDFromToken(token string) string {
+	parts := strings.Split(token, ".")
+	if len(parts) < 2 {
+		return ""
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(parts[1], "="))
+	if err != nil {
+		return ""
+	}
+	var claims struct {
+		TID string `json:"tid"`
+	}
+	if json.Unmarshal(raw, &claims) != nil {
+		return ""
+	}
+	return claims.TID
+}
+
+// withTenantID adds tenantId to a Teams deep link so the browser opens it in the right account.
+func withTenantID(link, tenantID string) string {
+	if tenantID == "" || strings.Contains(link, "tenantId=") || !strings.Contains(link, "teams.microsoft.com") {
+		return link
+	}
+	sep := "?"
+	if strings.Contains(link, "?") {
+		sep = "&"
+	}
+	return link + sep + "tenantId=" + tenantID
+}
+
+// openTeamsWebCmd opens a Teams deep link in the browser, tagged with the user's tenant.
+func openTeamsWebCmd(link, clientID, browserCmd string) tea.Cmd {
+	return func() tea.Msg {
+		if token, err := GetValidTokenSilent(clientID); err == nil {
+			link = withTenantID(link, tenantIDFromToken(token))
+		}
+		return openURLCmd(link, browserCmd, "", "", "")()
 	}
 }

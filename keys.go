@@ -60,8 +60,8 @@ type MessageKeys struct {
 }
 
 type MessageViewKeys struct {
-	Close, Editor, Confirm, Download, Attachments key.Binding
-	Next, Prev, PageDown, PageUp                  key.Binding
+	Close, Editor, Confirm, Download, Attachments, OpenWeb key.Binding
+	Next, Prev, PageDown, PageUp                           key.Binding
 }
 
 type ReactionKeys struct {
@@ -205,6 +205,7 @@ func DefaultKeyMap() KeyMap {
 			Confirm:     bind("enter"),
 			Download:    bind("d"),
 			Attachments: bind("tab"),
+			OpenWeb:     bind("o"),
 			Next:        bind("j", "down"),
 			Prev:        bind("k", "up"),
 			PageDown:    bind("J", "shift+down", "pgdown"),
@@ -435,6 +436,7 @@ func (k *KeyMap) slots(mode string) []keySlot {
 			{"confirm", sharedConfirm, &c.Confirm},
 			{"download", "", &c.Download},
 			{"attachments", "", &c.Attachments},
+			{"open_web", "", &c.OpenWeb},
 			{"next", sharedNext, &c.Next},
 			{"prev", sharedPrev, &c.Prev},
 			{"page_down", sharedPageDown, &c.PageDown},

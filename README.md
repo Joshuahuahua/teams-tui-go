@@ -313,6 +313,8 @@ Each feature is disabled by default and requires an additional Graph API permiss
   "user_profile_enabled": true,
   "user_profile_extended": false,
   "teams_channels_enabled": false,
+  "file_access_all_enabled": false,
+  "calendar_enabled": false,
   "channel_mentions_enabled": false
 }
 ```
@@ -327,6 +329,8 @@ Each feature is disabled by default and requires an additional Graph API permiss
 | `user_profile_enabled` | `false` | `User.ReadBasic.All` | Press `i` in message selection mode to view sender's profile |
 | `user_profile_extended` | `false` | `User.Read.All` *(admin consent)* | Adds job title, department, office to the profile popup (requires `user_profile_enabled: true`) |
 | `teams_channels_enabled` | `false` | `Team.ReadBasic.All` + `Channel.ReadBasic.All` + `ChannelMessage.Read.All` *(admin consent)* + `ChannelMessage.Send` + `ChannelMessage.ReadWrite` | Teams channels appear in the sidebar below chats; navigate with `j`/`k`. Supports background polling, activity sorting, unread dots, and hidden channels (`h` key). |
+| `file_access_all_enabled` | `false` | `Files.Read.All` / `Files.ReadWrite.All` | Lets attachments stored in other users' OneDrive be downloaded (fixes HTTP 403 on shared files) |
+| `calendar_enabled` | `false` | `Calendars.Read` | Requests calendar access at sign-in (groundwork for a future calendar view; no UI yet) |
 | `channel_mentions_enabled` | `false` | `TeamMember.Read.All` | Enables autocomplete suggestion dropdown list of team members in Teams channels when typing `@` mentions. |
 
 See [AZURE_SETUP.md](AZURE_SETUP.md) for full permission setup instructions.

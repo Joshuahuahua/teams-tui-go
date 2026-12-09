@@ -406,6 +406,10 @@ func graphGetOnce(accessToken, path string) ([]byte, error) {
 	}
 	req.Header.Set("Authorization", "Bearer "+accessToken)
 	req.Header.Set("Accept", "application/json")
+	if strings.HasPrefix(path, "/shares/") {
+		// Lets Graph redeem the sharing link for files in other users' drives.
+		req.Header.Set("Prefer", "redeemSharingLinkIfNecessary")
+	}
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -1809,6 +1813,20 @@ func GetChats(accessToken string, existingChats []Chat, currentUserName *string)
 		chats = deduped
 	}
 
+	// Graph never lists the "Notes (You)" self chat, but its messages are readable.
+	if self := fetchSelfNotesChat(accessToken); self != nil {
+		found := false
+		for _, c := range chats {
+			if c.ID == selfNotesChatID {
+				found = true
+				break
+			}
+		}
+		if !found {
+			chats = append(chats, *self)
+		}
+	}
+
 	// Sort the entire list of chats by latest activity (message or update time) descending.
 	type chatWithTime struct {
 		chat Chat
@@ -1887,9 +1905,29 @@ func GetChats(accessToken string, existingChats []Chat, currentUserName *string)
 		}
 		chats[i].CachedDisplayName = new(string)
 		*chats[i].CachedDisplayName = computeDisplayName(&chats[i])
+		if chats[i].ID == selfNotesChatID {
+			*chats[i].CachedDisplayName = "Notes (You)"
+		}
 	}
 
 	return chats, currentUserName, nil
+}
+
+// selfNotesChatID is the Teams thread id of the conversation with yourself.
+const selfNotesChatID = "48:notes"
+
+// fetchSelfNotesChat builds a synthetic chat for the self conversation, or nil when it has no messages.
+func fetchSelfNotesChat(accessToken string) *Chat {
+	body, err := graphGet(accessToken, "/me/chats/"+selfNotesChatID+"/messages?$top=1")
+	if err != nil {
+		return nil
+	}
+	var page messagesResponse
+	if json.Unmarshal(body, &page) != nil || len(page.Value) == 0 {
+		return nil
+	}
+	preview := page.Value[0]
+	return &Chat{ID: selfNotesChatID, ChatType: "oneOnOne", LastMessagePreview: &preview}
 }
 
 // GetAllChatsForSearch loads every paginated chat into a transient inventory.

@@ -221,6 +221,8 @@ type Config struct {
 	UserProfileEnabled     *bool   `json:"user_profile_enabled,omitempty"`     // requires User.ReadBasic.All
 	UserProfileExtended    *bool   `json:"user_profile_extended,omitempty"`    // requires User.Read.All (admin consent)
 	TeamsChannelsEnabled   *bool   `json:"teams_channels_enabled,omitempty"`   // requires Team.ReadBasic.All + Channel.ReadBasic.All + ChannelMessage.Read.All + ChannelMessage.Send + ChannelMessage.ReadWrite
+	FileAccessAllEnabled   *bool   `json:"file_access_all_enabled,omitempty"`  // upgrades Files.Read/ReadWrite to the .All variants (files in other users' drives)
+	CalendarEnabled        *bool   `json:"calendar_enabled,omitempty"`         // requires Calendars.Read (groundwork for a calendar view)
 	ChannelMentionsEnabled *bool   `json:"channel_mentions_enabled,omitempty"` // requires TeamMember.Read.All to load members for autocomplete in channels
 	ChannelMsgRefreshMin   *int    `json:"channel_msg_refresh_min,omitempty"`
 	SqliteEnabled          *bool   `json:"sqlite_enabled,omitempty"`
@@ -392,6 +394,16 @@ func InitConfig() {
 	if cfg.TeamsChannelsEnabled == nil {
 		v := false
 		cfg.TeamsChannelsEnabled = &v
+		modified = true
+	}
+	if cfg.FileAccessAllEnabled == nil {
+		v := false
+		cfg.FileAccessAllEnabled = &v
+		modified = true
+	}
+	if cfg.CalendarEnabled == nil {
+		v := false
+		cfg.CalendarEnabled = &v
 		modified = true
 	}
 	if cfg.ChannelMentionsEnabled == nil {
@@ -598,6 +610,18 @@ func ResolveFeatureTeamsChannels() bool {
 	return cfg != nil && cfg.TeamsChannelsEnabled != nil && *cfg.TeamsChannelsEnabled
 }
 
+// ResolveFeatureFileAccessAll returns true when the broader Files.*.All scopes are requested.
+func ResolveFeatureFileAccessAll() bool {
+	cfg := LoadConfig()
+	return cfg != nil && cfg.FileAccessAllEnabled != nil && *cfg.FileAccessAllEnabled
+}
+
+// ResolveFeatureCalendar returns true when calendar access is enabled.
+func ResolveFeatureCalendar() bool {
+	cfg := LoadConfig()
+	return cfg != nil && cfg.CalendarEnabled != nil && *cfg.CalendarEnabled
+}
+
 // ResolveFeatureChannelMentions returns true when channel mentions (and member autocomplete) are enabled.
 func ResolveFeatureChannelMentions() bool {
 	cfg := LoadConfig()
@@ -614,10 +638,14 @@ func ResolveFeatureSqlite() bool {
 // Basic scopes are always included; additional scopes are appended for enabled features.
 func BuildScopes() string {
 	base := "User.Read Chat.ReadWrite offline_access"
+	allSuffix := ""
+	if ResolveFeatureFileAccessAll() {
+		allSuffix = ".All"
+	}
 	if ResolveFeatureFileUpload() {
-		base += " Files.ReadWrite"
+		base += " Files.ReadWrite" + allSuffix
 	} else if ResolveFeatureFilePreview() {
-		base += " Files.Read"
+		base += " Files.Read" + allSuffix
 	}
 	if ResolveFeaturePresence() {
 		base += " Presence.Read.All"
@@ -631,6 +659,9 @@ func BuildScopes() string {
 	}
 	if ResolveFeatureTeamsChannels() {
 		base += " Team.ReadBasic.All Channel.ReadBasic.All ChannelMessage.Read.All ChannelMessage.Send ChannelMessage.ReadWrite"
+	}
+	if ResolveFeatureCalendar() {
+		base += " Calendars.Read"
 	}
 	if ResolveFeatureChannelMentions() {
 		base += " TeamMember.Read.All"

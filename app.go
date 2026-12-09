@@ -75,6 +75,7 @@ type FeatureFlags struct {
 	UserProfile           bool // requires User.ReadBasic.All (or User.Read.All if Extended)
 	ProfileExtended       bool // requires User.Read.All (admin consent)
 	TeamsChannels         bool // requires Team.ReadBasic.All + Channel.ReadBasic.All
+	Calendar              bool // requires Calendars.Read
 	ChannelMentions       bool // requires TeamMember.Read.All
 	SqliteEnabled         bool
 }

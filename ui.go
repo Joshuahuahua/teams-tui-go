@@ -2642,6 +2642,22 @@ func (m Model) handleMessagePopupKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 			return m.downloadSelectedAttachment(false)
 		}
 
+	case pressed(msg, k.OpenWeb):
+		url := ""
+		if m.app.MessageSelectedIndex < len(m.app.Messages) {
+			url = strings.TrimSpace(m.app.Messages[m.app.MessageSelectedIndex].WebURL)
+		}
+		if url == "" && m.channelSelectedIndex < 0 {
+			if chat := m.app.GetSelectedChat(); chat != nil {
+				url = strings.TrimSpace(chat.WebURL)
+			}
+		}
+		if url == "" {
+			m.app.SetMessagePopupStatus("No web link available for this message", 3*time.Second)
+			return m, nil
+		}
+		return m, openTeamsWebCmd(url, m.clientID, m.app.BrowserCommand)
+
 	case pressed(msg, k.Attachments):
 		var cmd tea.Cmd
 		if m.app.MessageSelectedIndex < len(m.app.Messages) {
@@ -6717,13 +6733,14 @@ func (m Model) renderMessagePopup(w, h int) string {
 		closeHint += "/" + confirm
 	}
 	footer := lipgloss.NewStyle().Foreground(colDimGray).Italic(true).Render(fmt.Sprintf(
-		"Press %s to close | %s to navigate | %s to scroll | %s to open in external editor | %s: attachments | %s: download",
+		"Press %s to close | %s to navigate | %s to scroll | %s to open in external editor | %s: attachments | %s: download | %s: open in browser",
 		closeHint,
 		slashKeys(mv.Next, mv.Prev),
 		slashKeys(mv.PageUp, mv.PageDown),
 		FormatKeys(mv.Editor, "/"),
 		FormatKeys(mv.Attachments, "/"),
 		FormatKeys(mv.Download, "/"),
+		FormatKeys(mv.OpenWeb, "/"),
 	))
 
 	nonBodyH := len(headerLines) + 1
@@ -7053,6 +7070,7 @@ func (m Model) getHelpContentLines() []string {
 			{hk(view.PageDown) + " / " + hk(view.PageUp), "Scroll message body"},
 			{hk(view.Attachments), "Switch to attachment cursor mode"},
 			{hk(view.Confirm), "Download and open selected attachment (feature: file_preview_enabled)"},
+			{hk(view.OpenWeb), "Open the message (or chat) in the Teams web app"},
 			{hk(view.Download), "Download selected attachment without opening (feature: file_preview_enabled)"},
 			{hk(view.Editor), "Open message in external editor"},
 			{hk(view.Close), "Close popup"},

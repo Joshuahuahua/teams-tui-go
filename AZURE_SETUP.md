@@ -179,6 +179,37 @@ Effect: Teams channels appear in the **main chat list sidebar** below your chats
 
 ---
 
+#### Feature: Files in other users' drives (`file_access_all_enabled`)
+
+Enable in config:
+```json
+{ "file_access_all_enabled": true }
+```
+
+Effect: Requests `Files.Read.All` (or `Files.ReadWrite.All` when uploads are on) instead of `Files.Read`/`Files.ReadWrite`.
+This is needed to download attachments that live in someone else's OneDrive (otherwise Graph returns HTTP 403).
+
+| Permission                                   | Type      | Admin Consent                  |
+| -------------------------------------------- | --------- | ------------------------------ |
+| `Files.Read.All` / `Files.ReadWrite.All`     | Delegated | Not required (tenant may vary) |
+
+---
+
+#### Feature: Calendar (`calendar_enabled`)
+
+Enable in config:
+```json
+{ "calendar_enabled": true }
+```
+
+Effect: Requests calendar access at sign-in. There is no calendar view yet; this is groundwork for one.
+
+| Permission       | Type      | Admin Consent | Purpose                          |
+| ---------------- | --------- | ------------- | -------------------------------- |
+| `Calendars.Read` | Delegated | Not required  | Read your calendar events        |
+
+---
+
 #### Feature: Channel Mentions & Autocomplete (`channel_mentions_enabled`)
 
 Enable in config:

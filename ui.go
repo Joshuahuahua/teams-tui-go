@@ -6624,25 +6624,7 @@ func (m Model) renderMessagePopup(w, h int) string {
 	// landscape and benefit from the extra horizontal room.
 	contentW := innerW
 	previewH := 0
-	if showImagePreview {
-		previewH = innerH * 40 / 100
-		if previewH < 8 {
-			previewH = 8
-		}
-		maxPreviewH := innerH - 8
-		if previewH > maxPreviewH {
-			previewH = maxPreviewH
-		}
-		if previewH < 8 {
-			showImagePreview = false
-			previewH = 0
-		}
-	}
-
 	textEstH := innerH
-	if showImagePreview {
-		textEstH = innerH - previewH
-	}
 
 	headerLines := []string{
 		lipgloss.NewStyle().Foreground(colCyan).Bold(true).Render("From: ") + sender,
@@ -6751,15 +6733,51 @@ func (m Model) renderMessagePopup(w, h int) string {
 		nonBodyH += len(reactionsLines) + 1
 	}
 
-	bodyMaxH := textEstH - nonBodyH
-	if bodyMaxH < 4 {
-		bodyMaxH = 4
-	}
-
 	body := m.messagePlainText(&msg)
 	var wrappedBody []string
 	if body != "" {
 		wrappedBody = wordWrap(body, contentW)
+	}
+
+	// Give the preview every row the text does not need, while always keeping
+	// at least minTextH rows for the text (which then scrolls if it is longer).
+	if showImagePreview {
+		const minPreviewH, minTextH = 8, 8
+		footerRows := 1
+		if m.app.MessagePopupStatus != "" {
+			footerRows++
+		}
+		naturalTextH := len(headerLines) + footerRows
+		if len(wrappedBody) > 0 {
+			naturalTextH += len(wrappedBody) + 2
+		}
+		if len(attachmentsLines) > 0 {
+			naturalTextH += len(attachmentsLines) + 1
+		}
+		if len(reactionsLines) > 0 {
+			naturalTextH += len(reactionsLines) + 1
+		}
+		if naturalTextH < minTextH {
+			naturalTextH = minTextH
+		}
+		previewH = innerH - naturalTextH
+		if maxPreviewH := innerH - minTextH; previewH > maxPreviewH {
+			previewH = maxPreviewH
+		}
+		if previewH < minPreviewH {
+			previewH = minPreviewH
+		}
+		if innerH-previewH < minTextH {
+			showImagePreview = false
+			previewH = 0
+		} else {
+			textEstH = innerH - previewH
+		}
+	}
+
+	bodyMaxH := textEstH - nonBodyH
+	if bodyMaxH < 4 {
+		bodyMaxH = 4
 	}
 
 	var bodyLines []string

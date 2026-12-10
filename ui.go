@@ -3626,6 +3626,7 @@ func (m Model) renderRightPanel(w, h int) string {
 	if m.app.ReplyToMessage != nil {
 		inputH = 7
 	}
+	inputH += m.composeExtraLines(w)
 
 	mentionH := 0
 	var mentionView string
@@ -8212,4 +8213,31 @@ func (m Model) renderFilePickerPopup(w, h int) string {
 		Padding(1, 2).
 		Width(w).Height(h).
 		Render(strings.Join(lines, "\n"))
+}
+
+// composeMaxLines is how tall the compose textarea may grow (default height is 3).
+const composeMaxLines = 10
+
+// composeExtraLines returns how many rows beyond the default 3 the compose box should grow,
+// based on the visual (soft-wrapped) line count of the current draft.
+func (m Model) composeExtraLines(w int) int {
+	avail := w - 2 // textarea prompt takes 2 columns
+	if avail < 1 {
+		avail = 1
+	}
+	lines := 0
+	for _, l := range strings.Split(m.textarea.Value(), "\n") {
+		n := (lipgloss.Width(l) + avail - 1) / avail
+		if n < 1 {
+			n = 1
+		}
+		lines += n
+	}
+	if lines > composeMaxLines {
+		lines = composeMaxLines
+	}
+	if lines <= 3 {
+		return 0
+	}
+	return lines - 3
 }

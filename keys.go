@@ -221,8 +221,8 @@ func DefaultKeyMap() KeyMap {
 			Angry:     bind("6"),
 		},
 		DeleteConfirm: DeleteConfirmKeys{
-			Yes: bind("y", "Y"),
-			No:  bind("n", "N", "esc"),
+			Yes: bind("Y"),
+			No:  bind("n", "N", "esc", "enter"),
 		},
 		URLList: URLListKeys{
 			Close:   bind("esc", "q"),

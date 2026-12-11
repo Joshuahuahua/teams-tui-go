@@ -310,11 +310,23 @@ func TestBuildScopes(t *testing.T) {
 			t.Errorf("basic scope %q missing from %q", required, scopes)
 		}
 	}
-	for _, unexpected := range []string{"Presence.Read.All", "Files.Read", "User.ReadBasic.All", "User.Read.All", "Team.ReadBasic.All", "TeamMember.Read.All"} {
+	for _, unexpected := range []string{"Files.Read", "User.ReadBasic.All", "User.Read.All", "TeamMember.Read.All"} {
 		for _, s := range splitScopes(scopes) {
 			if s == unexpected {
 				t.Errorf("unexpected scope %q present when feature is disabled", unexpected)
 			}
+		}
+	}
+
+	for _, shared := range sharedScopes {
+		found := false
+		for _, s := range splitScopes(scopes) {
+			if s == shared {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("shared scope %q missing from %q", shared, scopes)
 		}
 	}
 

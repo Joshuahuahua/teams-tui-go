@@ -660,11 +660,33 @@ func BuildScopes() string {
 	if ResolveFeatureTeamsChannels() {
 		base += " Team.ReadBasic.All Channel.ReadBasic.All ChannelMessage.Read.All ChannelMessage.Send ChannelMessage.ReadWrite"
 	}
-	if ResolveFeatureCalendar() {
-		base += " Calendars.Read"
-	}
 	if ResolveFeatureChannelMentions() {
 		base += " TeamMember.Read.All"
+	}
+	return withSharedScopes(base)
+}
+
+// sharedScopes is the union of scopes needed by the sibling m365 TUI.
+// Both TUIs share one app registration, so teams-tui-go always requests these too.
+// That way a single sign-in covers both apps.
+var sharedScopes = []string{
+	"openid", "profile", "People.Read",
+	"Mail.ReadWrite", "Mail.Send", "Calendars.ReadWrite",
+	"Presence.Read.All", "Presence.ReadWrite",
+	"Team.ReadBasic.All", "ChannelMessage.Read.All", "ChannelMessage.Send",
+}
+
+// withSharedScopes appends sharedScopes to base, skipping any already present.
+func withSharedScopes(base string) string {
+	seen := map[string]bool{}
+	for _, s := range strings.Fields(base) {
+		seen[s] = true
+	}
+	for _, s := range sharedScopes {
+		if !seen[s] {
+			base += " " + s
+			seen[s] = true
+		}
 	}
 	return base
 }

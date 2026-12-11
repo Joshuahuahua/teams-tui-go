@@ -5,6 +5,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"image"
+	"image/png"
+	"os"
 	"os/exec"
 	"runtime"
 	"strings"
@@ -129,4 +132,50 @@ func getWindowsClipboardImage() ([]byte, string, error) {
 	}
 
 	return data, "image/png", nil
+}
+
+// CopyImageToClipboard puts the image file at path on the system clipboard as image/png,
+// the same way a screenshot tool would.
+// Non-PNG sources (jpeg, gif, ...) are re-encoded first.
+func CopyImageToClipboard(path string) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	if !bytes.HasPrefix(data, []byte("\x89PNG")) {
+		img, _, err := image.Decode(bytes.NewReader(data))
+		if err != nil {
+			return err
+		}
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, img); err != nil {
+			return err
+		}
+		data = buf.Bytes()
+	}
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "linux":
+		if _, err := exec.LookPath("wl-copy"); err == nil && os.Getenv("WAYLAND_DISPLAY") != "" {
+			cmd = exec.Command("wl-copy", "-t", "image/png")
+		} else if _, err := exec.LookPath("xclip"); err == nil {
+			cmd = exec.Command("xclip", "-selection", "clipboard", "-t", "image/png", "-i")
+		} else {
+			return errors.New("wl-copy or xclip is required")
+		}
+	case "darwin":
+		tmp, err := os.CreateTemp("", "teams-img-*.png")
+		if err != nil {
+			return err
+		}
+		defer os.Remove(tmp.Name())
+		tmp.Write(data)
+		tmp.Close()
+		return exec.Command("osascript", "-e", `set the clipboard to (read (POSIX file "`+tmp.Name()+`") as «class PNGf»)`).Run()
+	default:
+		return fmt.Errorf("unsupported platform: %s", runtime.GOOS)
+	}
+	cmd.Stdin = bytes.NewReader(data)
+	// xclip/wl-copy fork to serve the selection; don't wait on inherited pipes.
+	return cmd.Run()
 }

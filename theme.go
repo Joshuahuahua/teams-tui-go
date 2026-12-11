@@ -6,9 +6,12 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
+	"sync"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
 )
 
 // DefaultThemeName is the built-in theme. Its colours are the app's original palette.
@@ -19,6 +22,18 @@ const DefaultThemeName = "teamstui"
 type Theme struct {
 	Name   string            `json:"name"`
 	Colors map[string]string `json:"colors"`
+}
+
+// TerminalThemeName is the built-in theme that uses the terminal's own ANSI palette.
+const TerminalThemeName = "terminal"
+
+// terminalColors maps every role to an ANSI palette index, so the terminal's colours show through.
+var terminalColors = map[string]string{
+	"cyan": "6", "yellow": "3", "green": "2", "border": "2", "dark_gray": "8",
+	"white": "15", "red": "1", "dim_gray": "8", "unread": "11", "accent": "4",
+	"text": "7", "reply_other": "12", "reply_own": "10", "quote_bar": "4",
+	"quote_name": "14", "quote_text": "8", "quote_time": "8", "quote_chat": "6",
+	"code": "10", "orange": "9", "deleted": "5",
 }
 
 // themeRoles lists every colour role with its teamstui default.
@@ -93,6 +108,16 @@ func LoadTheme(ref string) (Theme, error) {
 	if ref == "" || ref == DefaultThemeName {
 		return th, nil
 	}
+	if ref == TerminalThemeName {
+		th.Name = TerminalThemeName
+		for k, v := range terminalColors {
+			th.Colors[k] = v
+		}
+		if hl := terminalHighlight(); hl != "" {
+			th.Colors["dark_gray"] = hl
+		}
+		return th, nil
+	}
 	path, err := themePath(ref)
 	if err != nil {
 		return th, err
@@ -151,9 +176,54 @@ func ApplyTheme(th Theme) {
 
 func init() { ApplyTheme(BuiltinTheme()) }
 
+var (
+	terminalHLOnce sync.Once
+	terminalHL     string
+)
+
+// terminalHighlight returns the terminal background nudged slightly lighter (or darker on a
+// light background) as a hex colour, or "" when the terminal does not report its background.
+// The query talks to the terminal, so the first call must happen before Bubble Tea starts.
+func terminalHighlight() string {
+	terminalHLOnce.Do(func() {
+		bg := queryTerminalBackground()
+		if bg == "" {
+			if c, ok := termenv.BackgroundColor().(termenv.RGBColor); ok {
+				bg = string(c)
+			}
+		}
+		if bg != "" {
+			terminalHL = highlightFor(bg)
+		}
+	})
+	return terminalHL
+}
+
+// highlightFor blends a #rrggbb background 10% toward white (dark) or black (light).
+func highlightFor(hex string) string {
+	var r, g, b int
+	if _, err := fmt.Sscanf(hex, "#%02x%02x%02x", &r, &g, &b); err != nil {
+		return ""
+	}
+	target, amt := 255, 0.10
+	if (299*r+587*g+114*b)/1000 > 127 {
+		target = 0
+	}
+	mix := func(v int) int { return v + int(float64(target-v)*amt+0.5*sign(target-v)) }
+	return fmt.Sprintf("#%02x%02x%02x", mix(r), mix(g), mix(b))
+}
+
+func sign(n int) float64 {
+	if n < 0 {
+		return -1
+	}
+	return 1
+}
+
 // ResolveTheme reads the configured theme reference and applies it.
 // On failure the built-in theme stays in effect (or partially applies) and the error is returned.
 func ResolveTheme() error {
+	terminalHighlight() // query the terminal now, before the TUI owns stdin
 	ref := DefaultThemeName
 	if cfg := LoadConfig(); cfg != nil && cfg.Theme != nil && *cfg.Theme != "" {
 		ref = *cfg.Theme
@@ -161,4 +231,55 @@ func ResolveTheme() error {
 	th, err := LoadTheme(ref)
 	ApplyTheme(th)
 	return err
+}
+
+// ListThemes returns the built-ins followed by the theme names found in the themes directory.
+func ListThemes() []string {
+	names := []string{DefaultThemeName, TerminalThemeName}
+	dir, err := GetAppDir()
+	if err != nil {
+		return names
+	}
+	files, _ := filepath.Glob(filepath.Join(dir, "themes", "*.json"))
+	var extra []string
+	for _, f := range files {
+		n := strings.TrimSuffix(filepath.Base(f), ".json")
+		if n != DefaultThemeName && n != TerminalThemeName {
+			extra = append(extra, n)
+		}
+	}
+	sort.Strings(extra)
+	return append(names, extra...)
+}
+
+// nextTheme returns the entry after current in names, wrapping around.
+// An unknown current value moves to the first entry.
+func nextTheme(names []string, current string) string {
+	for i, n := range names {
+		if n == current {
+			return names[(i+1)%len(names)]
+		}
+	}
+	return names[0]
+}
+
+// CycleTheme applies the next theme, saves it to config.json and returns a status message.
+func CycleTheme() string {
+	cfg := LoadConfig()
+	if cfg == nil {
+		cfg = &Config{}
+	}
+	current := DefaultThemeName
+	if cfg.Theme != nil && *cfg.Theme != "" {
+		current = *cfg.Theme
+	}
+	next := nextTheme(ListThemes(), current)
+	th, err := LoadTheme(next)
+	ApplyTheme(th)
+	cfg.Theme = &next
+	_ = SaveConfig(cfg)
+	if err != nil {
+		return "Theme " + next + ": " + err.Error()
+	}
+	return "Theme: " + next
 }

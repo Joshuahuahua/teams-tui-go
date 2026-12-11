@@ -226,7 +226,7 @@ Configure the commands used to open URLs when pressing `o` on a message or from 
   - `github_command`: The optional command to open GitHub URLs (default: `"github-tui"`). If a URL contains `"github"` (for example, pull requests or issues), this command is executed. Useful with tools like github-tui.
 
 ### Image Viewer
-Configure a dedicated image viewer used when pressing `Enter` on an image attachment (inside the `v` popup with `Tab` to enter attachment cursor mode).
+Configure a dedicated image viewer used when pressing `Enter` on an image attachment (inside the `K` popup with `Tab` to enter attachment cursor mode).
 When set, **all** image attachments from the current message are downloaded and loaded into the viewer together, automatically starting at the selected one.
 
   ```json
@@ -244,6 +244,9 @@ When set, **all** image attachments from the current message are downloaded and 
 
 ### Colour Themes
 Colours come from a theme. The built-in default is `teamstui`.
+Set `theme` to `terminal` to use your terminal's own ANSI palette instead of fixed hex colours.
+The selection highlight is your terminal background lightened ~10% (darkened on light backgrounds). It is read from the terminal at startup; if the terminal doesn't report it, ANSI colour 8 (bright black) is used.
+Press `T` (`normal.theme`) in normal mode to cycle through `teamstui`, `terminal` and every file in `themes/`; the choice is saved to `config.json`.
 Point `theme` in `~/.config/teams-tui-go/config.json` at one of:
 
 - `"teamstui"`: the built-in palette (default).
@@ -322,7 +325,7 @@ Each feature is disabled by default and requires an additional Graph API permiss
 | Config key | Default | Required permission | Effect |
 |---|---|---|---|
 | `sqlite_enabled` | `false` | - | Enables offline caching via SQLite (`~/.cache/teams-tui-go/teams-tui-go.db`). Instantly loads messages when entering chats/channels, syncing updates in the background. |
-| `file_preview_enabled` | `false` | `Files.Read` | Tab through attachments in the `v` popup and press Enter to download to `~/Downloads/` |
+| `file_preview_enabled` | `false` | `Files.Read` | Tab through attachments in the `K` popup and press Enter to download to `~/Downloads/` |
 | `file_preview_in_terminal` | `false` | `Files.Read` | Previews the highlighted image attachment inside the details popup on the right side, rendered as truecolor half-block ANSI art (works in any truecolor terminal, e.g. Alacritty) (requires `file_preview_enabled: true`) |
 | `file_upload_enabled` | `false` | `Files.ReadWrite` | Press `Ctrl+f` in compose mode to open a file browser and attach files under 4MB from the computer |
 | `presence_enabled` | `false` | `Presence.Read.All` | Press `p` in message selection mode to see sender availability |
@@ -429,7 +432,7 @@ When `file_upload_enabled` is set to `true` in `config.json`, you can attach sma
 You can use an external editor (such as `vim`, `neovim`, or `nano`) to either compose a new message or view an existing message:
 
 - **Composing/Editing**: When in compose mode (`i`), press **`Ctrl+g`** to open the external editor. The current input text is saved to a temporary file and loaded into the editor. When you save and exit, the TUI loads the changes back into the compose field.
-- **Viewing**: When in message mode (`m`) or message details popup (`v`), press **`Ctrl+g`** to open the selected message's full content in the external editor in read-only mode. Edits made in the editor are discarded when you exit, returning you directly to your previous position in the TUI.
+- **Viewing**: When in message mode (`m`) or message details popup (`K`), press **`Ctrl+g`** to open the selected message's full content in the external editor in read-only mode. Edits made in the editor are discarded when you exit, returning you directly to your previous position in the TUI.
 
 The external editor command can be configured in your `config.json` via the `"external_editor"` option. If not specified, it falls back to the `$EDITOR` environment variable, then `$VISUAL` environment variable, and defaults to `"vim"`.
 
@@ -467,8 +470,8 @@ If two actions in the same mode are given the same key, the one you set explicit
 | `next`          | `j`, `down`   | Next chat or channel                  |
 | `prev`          | `k`, `up`     | Previous chat or channel              |
 | `section`       | `tab`         | Switch between chats and channels     |
-| `page_down`     | `J`, `pgdown` | Scroll messages down                  |
-| `page_up`       | `K`, `pgup`   | Scroll messages up                    |
+| `page_down`     | `ctrl+d`, `pgdown` | Scroll messages down                  |
+| `page_up`       | `ctrl+u`, `pgup` | Scroll messages up                 |
 | `notifications` | `n`           | Cycle notification mode               |
 | `help`          | `?`           | Open help                             |
 | `compose`       | `i`           | Compose                               |
@@ -481,6 +484,7 @@ If two actions in the same mode are given the same key, the one you set explicit
 | `actions`       | `a`           | Open chat actions popup               |
 | `bookmarks`     | `b`           | Filter the sidebar with a bookmark    |
 | `snooze`        | `z`           | Snooze the selected chat              |
+| `info`          | `K`           | Chat info popup with the member list  |
 | `snooze_menu`   | `Z`           | Open the snooze duration menu         |
 | `presence`      | `p`           | Chat presence                         |
 | `channel_hide`  | `h`           | Hide or unhide a channel              |
@@ -527,7 +531,7 @@ Only these keys are commands. Everything else is typed into the message.
 | `reply` | `a` | Reply |
 | `yank_url` | `u` | Copy a URL |
 | `open_url` | `o` | Open a URL |
-| `view` | `v` | Open the message popup |
+| `view` | `K` | Open the message popup |
 | `compose` | `i` | Compose a new message |
 | `presence` | `p` | Sender presence |
 | `profile` | `K` | Sender profile |
@@ -536,7 +540,7 @@ Only these keys are commands. Everything else is typed into the message.
 
 | Action | Default keys | What it does |
 | --- | --- | --- |
-| `close` | `esc`, `q`, `v` | Close the popup |
+| `close` | `esc`, `q`, `K` | Close the popup |
 | `editor` | `ctrl+g` | External editor |
 | `confirm` | `enter` | Download and open the attachment, or close |
 | `download` | `d` | Download without opening |

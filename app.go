@@ -240,6 +240,8 @@ type App struct {
 
 	// ── Snooze popup ─────────────────────────────────────────────────────
 	SnoozePopupMode     bool
+	ChatInfoPopupMode   bool
+	ChatInfoScroll      int
 	SnoozeSelectedIndex int
 
 	// ── Recordings / transcripts popup ───────────────────────────────────

@@ -1878,6 +1878,9 @@ func (m Model) handleKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 	if m.app.SnoozePopupMode {
 		return m.handleSnoozePopupKey(msg)
 	}
+	if m.app.ChatInfoPopupMode {
+		return m.handleChatInfoPopupKey(msg)
+	}
 	if m.app.ArtifactPopupMode {
 		return m.handleConversationArtifactPopupKey(msg)
 	}
@@ -2052,6 +2055,12 @@ func (m Model) handleNormalModeKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 		}
 		cfg.NotificationMode = &nm
 		_ = SaveConfig(cfg)
+
+	case pressed(msg, k.Info):
+		return m.openChatInfoPopup(), nil
+
+	case pressed(msg, k.Theme):
+		m.app.SetStatus(CycleTheme(), 3*time.Second)
 
 	case pressed(msg, k.Help):
 		m.app.HelpPopupMode = true
@@ -2641,6 +2650,24 @@ func (m Model) handleMessagePopupKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 		if m.app.AttachmentCursorMode {
 			return m.downloadSelectedAttachment(false)
 		}
+
+	case pressed(msg, k.YankImage):
+		if m.app.AttachmentCursorMode && m.app.MessageSelectedIndex < len(m.app.Messages) {
+			vAtts := viewableAttachments(m.app.Messages[m.app.MessageSelectedIndex])
+			if i := m.app.AttachmentSelectedIndex; i >= 0 && i < len(vAtts) && isImageAttachment(vAtts[i]) {
+				path, err := getAttachmentCachePath(vAtts[i])
+				if err != nil {
+					m.app.SetMessagePopupStatus("Image error: "+err.Error(), 4*time.Second)
+					return m, nil
+				}
+				if err := CopyImageToClipboard(path); err != nil {
+					m.app.SetMessagePopupStatus("Image copy failed: "+err.Error(), 5*time.Second)
+				} else {
+					m.app.SetMessagePopupStatus("Image copied to clipboard", 3*time.Second)
+				}
+			}
+		}
+		return m, nil
 
 	case pressed(msg, k.OpenWeb):
 		url := ""
@@ -3437,6 +3464,23 @@ func (m Model) renderView() string {
 			popupH = m.height
 		}
 		modal := m.renderChatBookmarkPopup(popupW, popupH)
+		result = lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, modal)
+	} else if m.app.ChatInfoPopupMode {
+		popupW := m.width * 60 / 100
+		popupH := m.height * 70 / 100
+		if popupW < 48 {
+			popupW = 48
+		}
+		if popupH < 14 {
+			popupH = 14
+		}
+		if maxW := m.width - 2; maxW > 0 && popupW > maxW {
+			popupW = maxW
+		}
+		if maxH := m.height - 2; maxH > 0 && popupH > maxH {
+			popupH = maxH
+		}
+		modal := m.renderChatInfoPopup(popupW, popupH)
 		result = lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, modal)
 	} else if m.app.SnoozePopupMode {
 		popupW := m.width * 50 / 100
@@ -6716,7 +6760,7 @@ func (m Model) renderMessagePopup(w, h int) string {
 		closeHint += "/" + confirm
 	}
 	footer := lipgloss.NewStyle().Foreground(colDimGray).Italic(true).Render(fmt.Sprintf(
-		"Press %s to close | %s to navigate | %s to scroll | %s to open in external editor | %s: attachments | %s: download | %s: open in browser",
+		"Press %s to close | %s to navigate | %s to scroll | %s to open in external editor | %s: attachments | %s: download | %s: open in browser | %s: yank image",
 		closeHint,
 		slashKeys(mv.Next, mv.Prev),
 		slashKeys(mv.PageUp, mv.PageDown),
@@ -6724,6 +6768,7 @@ func (m Model) renderMessagePopup(w, h int) string {
 		FormatKeys(mv.Attachments, "/"),
 		FormatKeys(mv.Download, "/"),
 		FormatKeys(mv.OpenWeb, "/"),
+		FormatKeys(mv.YankImage, "/"),
 	))
 
 	nonBodyH := len(headerLines) + 1
@@ -7061,6 +7106,8 @@ func (m Model) getHelpContentLines() []string {
 			{hk(n.ChannelHide), "Toggle hide/unhide channel (channels only)"},
 			{hk(n.Presence), "Presence status of chat participants (chats only, feature: presence_enabled)"},
 			{hk(n.Notifications), "Cycle notification mode"},
+			{hk(n.Info), "Chat info and members (chats only)"},
+			{hk(n.Theme), "Cycle colour theme (teamstui, terminal, then files in themes/)"},
 			{hk(n.Sleep), "Enter idle mode (deselect chat)"},
 			{hk(n.Resume), "Open the first unread chat, or the conversation open before idle"},
 			{hk(n.Help), "Show this help"},

@@ -34,6 +34,7 @@ type KeyMap struct {
 	Artifacts         ArtifactsKeys
 	Bookmarks         BookmarksKeys
 	Snooze            SnoozeKeys
+	ChatInfo          ChatInfoKeys
 }
 
 type NormalKeys struct {
@@ -41,7 +42,7 @@ type NormalKeys struct {
 	Notifications, Help, Compose, ChatSearch, Search                key.Binding
 	Sleep, Resume, Messages, Favourite, Presence, ChannelHide, Quit key.Binding
 	Actions, Bookmarks, Snooze, SnoozeMenu                          key.Binding
-	Top, Bottom                                                     key.Binding
+	Top, Bottom, Theme, Info                                        key.Binding
 }
 
 type ComposeKeys struct {
@@ -61,6 +62,7 @@ type MessageKeys struct {
 
 type MessageViewKeys struct {
 	Close, Editor, Confirm, Download, Attachments, OpenWeb key.Binding
+	YankImage                                              key.Binding
 	Next, Prev, PageDown, PageUp                           key.Binding
 }
 
@@ -127,6 +129,10 @@ type BookmarksKeys struct {
 	Close, Next, Prev, Confirm key.Binding
 }
 
+type ChatInfoKeys struct {
+	Close, Next, Prev key.Binding
+}
+
 type SnoozeKeys struct {
 	Close, Next, Prev, Confirm key.Binding
 	Minutes10, Hour, Hours3    key.Binding
@@ -145,8 +151,9 @@ func DefaultKeyMap() KeyMap {
 			Next:          bind("j", "down"),
 			Prev:          bind("k", "up"),
 			Section:       bind("tab"),
-			PageDown:      bind("J", "pgdown"),
-			PageUp:        bind("K", "pgup"),
+			PageDown:      bind("ctrl+d", "pgdown"),
+			PageUp:        bind("ctrl+u", "pgup"),
+			Info:          bind("K"),
 			Notifications: bind("n"),
 			Help:          bind("?"),
 			Compose:       bind("i"),
@@ -165,6 +172,7 @@ func DefaultKeyMap() KeyMap {
 			SnoozeMenu:    bind("Z"),
 			Top:           bind("g"),
 			Bottom:        bind("G"),
+			Theme:         bind("T"),
 		},
 		Compose: ComposeKeys{
 			Cancel:     bind("esc"),
@@ -193,19 +201,20 @@ func DefaultKeyMap() KeyMap {
 			Reply:    bind("a"),
 			YankURL:  bind("u"),
 			OpenURL:  bind("o"),
-			View:     bind("v"),
+			View:     bind("K"),
 			Presence: bind("p"),
-			Profile:  bind("K"),
+			Profile:  bind("I"),
 			Bottom:   bind("G"),
 			Compose:  bind("i"),
 		},
 		MessageView: MessageViewKeys{
-			Close:       bind("esc", "q", "v"),
+			Close:       bind("esc", "q"),
 			Editor:      bind("ctrl+g"),
 			Confirm:     bind("enter"),
 			Download:    bind("d"),
 			Attachments: bind("tab"),
 			OpenWeb:     bind("o"),
+			YankImage:   bind("y"),
 			Next:        bind("j", "down"),
 			Prev:        bind("k", "up"),
 			PageDown:    bind("J", "shift+down", "pgdown"),
@@ -327,6 +336,11 @@ func DefaultKeyMap() KeyMap {
 			NextWeek:   bind("w"),
 			Unsnooze:   bind("u"),
 		},
+		ChatInfo: ChatInfoKeys{
+			Close: bind("esc", "q", "K"),
+			Next:  bind("j", "down"),
+			Prev:  bind("k", "up"),
+		},
 	}
 }
 
@@ -388,6 +402,8 @@ func (k *KeyMap) slots(mode string) []keySlot {
 			{"snooze_menu", "", &n.SnoozeMenu},
 			{"top", "", &n.Top},
 			{"bottom", "", &n.Bottom},
+			{"theme", "", &n.Theme},
+			{"info", "", &n.Info},
 		}
 	case "compose":
 		c := &k.Compose
@@ -437,6 +453,7 @@ func (k *KeyMap) slots(mode string) []keySlot {
 			{"download", "", &c.Download},
 			{"attachments", "", &c.Attachments},
 			{"open_web", "", &c.OpenWeb},
+			{"yank_image", "", &c.YankImage},
 			{"next", sharedNext, &c.Next},
 			{"prev", sharedPrev, &c.Prev},
 			{"page_down", sharedPageDown, &c.PageDown},
@@ -573,6 +590,13 @@ func (k *KeyMap) slots(mode string) []keySlot {
 			{"prev", sharedPrev, &c.Prev},
 			{"confirm", sharedConfirm, &c.Confirm},
 		}
+	case "chat_info":
+		c := &k.ChatInfo
+		return []keySlot{
+			{"close", sharedClose, &c.Close},
+			{"next", sharedNext, &c.Next},
+			{"prev", sharedPrev, &c.Prev},
+		}
 	case "snooze":
 		c := &k.Snooze
 		return []keySlot{
@@ -597,7 +621,7 @@ var modeNames = []string{
 	"normal", "compose", "mention", "message", "message_view", "reaction",
 	"delete_confirm", "url_list", "search_input", "search_results",
 	"chat_search_input", "chat_search_results", "help", "presence", "profile",
-	"filepicker", "chat_actions", "artifacts", "bookmarks", "snooze",
+	"filepicker", "chat_actions", "artifacts", "bookmarks", "snooze", "chat_info",
 }
 
 var sharedNames = []string{
